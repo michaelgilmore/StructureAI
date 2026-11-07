@@ -7,6 +7,7 @@ import { NotificationsStack } from '../infra/lib/notifications-stack';
 import { AiStack } from '../infra/lib/ai-stack';
 import { TelegramStack } from '../infra/lib/telegram-stack';
 import { ApiStack } from '../infra/lib/api-stack';
+import { WebHostingStack } from '../infra/lib/web-hosting-stack';
 
 const app = new cdk.App();
 
@@ -50,8 +51,15 @@ new ApiStack(app, 'TodoAi-Api', {
   table: dataStack.table,
   userPool: authStack.userPool,
   userPoolClient: authStack.userPoolClient,
+  webUserPoolClient: authStack.webUserPoolClient,
   deviceTokenFn: notificationsStack.deviceTokenFn,
   aiOrchestratorFn: aiStack.aiOrchestratorFn,
   telegramWebhookFn: telegramStack.telegramWebhookFn,
   homeStatusFn: telegramStack.homeStatusFn,
 });
+
+// Static hosting for web-app/ — independent of the stacks above (no
+// shared resources), so it has no props beyond env. See
+// infra/lib/web-hosting-stack.ts's doc comment — requires `npm run
+// build` to have been run in web-app/ first.
+new WebHostingStack(app, 'TodoAi-WebHosting', { env });

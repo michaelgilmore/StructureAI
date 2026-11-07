@@ -41,8 +41,11 @@ todo-ai/
 │   ├── decisions/         One file per real decision (ADRs)
 │   └── api/                REST API contract, once it exists (Phase 0)
 ├── android-app/           Kotlin / Jetpack Compose client            (Phase 1+)
+├── web-app/               React / TypeScript web client (same backend,
+│                           same account, no voice input, no offline
+│                           cache — see web-app/README.md)
 ├── aws-backend/           CDK infra + Lambda functions               (Phase 0+)
-│   ├── infra/              CDK stacks (API Gateway, DynamoDB, Cognito, …)
+│   ├── infra/              CDK stacks (API Gateway, DynamoDB, Cognito, web hosting, …)
 │   ├── lambdas/             One folder per function
 │   │   ├── todo-api/            Todo CRUD
 │   │   ├── ai-orchestrator/     Plan + chat requests, Bedrock or Telegram relay
@@ -62,6 +65,7 @@ todo-ai/
 | Piece | Runs | Phase |
 |---|---|---|
 | `android-app/` | Your phone | 1 |
+| `web-app/` | Any browser, via CloudFront (`TodoAi-WebHosting` stack) | — |
 | `aws-backend/` | AWS (serverless) | 0 (API/data), 2 (Bedrock), 3 (Telegram webhook) |
 | `home-bridge-bot/` | Your home machine, next to Ollama | 3 |
 

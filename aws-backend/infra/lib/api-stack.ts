@@ -20,6 +20,8 @@ export interface ApiStackProps extends cdk.StackProps {
   table: dynamodb.Table;
   userPool: cognito.UserPool;
   userPoolClient: cognito.UserPoolClient;
+  /** web-app/'s own app client (see auth-stack.ts's addClient('WebClient', ...)) — accepted by the same authorizer as the Android client below. */
+  webUserPoolClient: cognito.UserPoolClient;
   deviceTokenFn: NodejsFunction;
   aiOrchestratorFn: NodejsFunction;
   /** From telegram-stack.ts — Phase 3, see below. */
@@ -81,7 +83,7 @@ export class ApiStack extends cdk.Stack {
     props.table.grantReadWriteData(routineApiFn);
 
     const authorizer = new HttpUserPoolAuthorizer('Authorizer', props.userPool, {
-      userPoolClients: [props.userPoolClient],
+      userPoolClients: [props.userPoolClient, props.webUserPoolClient],
       identitySource: ['$request.header.Authorization'],
     });
 

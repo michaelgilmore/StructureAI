@@ -18,6 +18,8 @@ import type { Construct } from 'constructs';
 export class AuthStack extends cdk.Stack {
   public readonly userPool: cognito.UserPool;
   public readonly userPoolClient: cognito.UserPoolClient;
+  /** Separate app client for web-app/ — see its own addClient() call below for why. */
+  public readonly webUserPoolClient: cognito.UserPoolClient;
 
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
@@ -70,7 +72,25 @@ export class AuthStack extends cdk.Stack {
       refreshTokenValidity: cdk.Duration.days(30),
     });
 
+    // Separate public client (no secret) for web-app/ — same user pool and
+    // same SRP-only auth flow as AndroidClient above (amazon-cognito-identity-js
+    // does real SRP client-side in the browser too, no USER_PASSWORD_AUTH
+    // needed), kept as its own client rather than reusing AndroidClient so
+    // the two surfaces can have their own token lifetimes and so either one
+    // can be revoked/rotated independently without affecting the other. A
+    // browser can't keep a secret any better than a mobile app can, so
+    // generateSecret stays false here too; adminUserPassword is omitted —
+    // the CLI test-token flow on AndroidClient already covers that need.
+    this.webUserPoolClient = this.userPool.addClient('WebClient', {
+      authFlows: { userSrp: true },
+      generateSecret: false,
+      accessTokenValidity: cdk.Duration.hours(1),
+      idTokenValidity: cdk.Duration.hours(1),
+      refreshTokenValidity: cdk.Duration.days(30),
+    });
+
     new cdk.CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId });
     new cdk.CfnOutput(this, 'UserPoolClientId', { value: this.userPoolClient.userPoolClientId });
+    new cdk.CfnOutput(this, 'WebUserPoolClientId', { value: this.webUserPoolClient.userPoolClientId });
   }
 }
