@@ -107,3 +107,9 @@ Same Cognito user pool as the Android app — no separate sign-up here
 either (self-sign-up is off server-side; see `auth-stack.ts`). Sign in
 with the same account created via `admin-create-user` for the Android app;
 both surfaces see the same todos/goals/routines/conversations.
+
+"Forgot password?" on the login page (`pages/ForgotPasswordPage.tsx`,
+`auth/cognito.ts`'s `beginForgotPassword`/`confirmForgotPassword`) mirrors
+the Android app's equivalent — same user pool, same
+`accountRecovery: EMAIL_ONLY` config in `auth-stack.ts`, no backend change
+needed here either.

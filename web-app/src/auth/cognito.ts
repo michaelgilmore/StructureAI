@@ -98,3 +98,56 @@ export function currentIdTokenOrNull(): Promise<string | null> {
 export function signOut(): void {
   userPool.getCurrentUser()?.signOut();
 }
+
+export class ForgotPasswordError extends Error {
+  constructor(message: string, readonly cause?: unknown) {
+    super(message);
+  }
+}
+
+/**
+ * Starts the forgot-password flow for `username` — this is what triggers
+ * Cognito to actually send the reset code (account recovery is already
+ * configured server-side as EMAIL_ONLY, see auth-stack.ts, so no backend
+ * change was needed for this feature; mirrors
+ * CognitoAuthManager.beginForgotPassword on Android). Resolves once the
+ * code has been sent; call confirmForgotPassword after that with the code
+ * the user received and their new password.
+ *
+ * Unlike Android's wrapper, this doesn't need to hand back a continuation
+ * object: amazon-cognito-identity-js's forgotPassword/confirmPassword are
+ * two independent calls scoped by username+pool, not one SDK callback
+ * spanning both round trips — so the caller just needs to remember the
+ * username between the two calls (ForgotPasswordPage keeps it in state).
+ *
+ * Deliberately doesn't try to surface the masked email address Cognito
+ * sends the code to (the `data` passed to `inputVerificationCode` below) —
+ * the npm package's own README documents the call shape but not that
+ * value's exact fields, and showing "check your email" doesn't need it.
+ */
+export function beginForgotPassword(username: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const user = new CognitoUser({ Username: username, Pool: userPool });
+    user.forgotPassword({
+      onSuccess: () => resolve(),
+      onFailure: (err) => reject(new ForgotPasswordError(err?.message ?? 'Could not start password reset', err)),
+      inputVerificationCode: () => {
+        // The normal path — Cognito sent the code and is waiting on
+        // confirmPassword below.
+        resolve();
+      },
+    });
+  });
+}
+
+/** Submits the code and new password. Throws (as ForgotPasswordError) on failure — wrong/expired code, password policy violation, etc. */
+export function confirmForgotPassword(username: string, code: string, newPassword: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const user = new CognitoUser({ Username: username, Pool: userPool });
+    user.confirmPassword(code, newPassword, {
+      onSuccess: () => resolve(),
+      onFailure: (err) =>
+        reject(new ForgotPasswordError(err?.message ?? "Could not reset password — check the code and try again", err)),
+    });
+  });
+}

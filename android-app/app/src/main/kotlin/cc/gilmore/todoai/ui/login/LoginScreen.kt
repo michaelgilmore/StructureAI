@@ -18,6 +18,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +38,7 @@ import cc.gilmore.todoai.auth.CredentialStore
 import cc.gilmore.todoai.repository.AuthRepository
 
 @Composable
-fun LoginScreen(authRepository: AuthRepository, credentialStore: CredentialStore) {
+fun LoginScreen(authRepository: AuthRepository, credentialStore: CredentialStore, onForgotPassword: () -> Unit) {
     val viewModel: LoginViewModel = viewModel { LoginViewModel(authRepository, credentialStore) }
     val uiState by viewModel.uiState.collectAsState()
 
@@ -122,6 +123,13 @@ fun LoginScreen(authRepository: AuthRepository, credentialStore: CredentialStore
             } else {
                 Text("Sign in")
             }
+        }
+
+        TextButton(
+            onClick = onForgotPassword,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Forgot password?")
         }
     }
 }

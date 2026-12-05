@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
 
 /** Mirrors android-app's ui/login/LoginScreen.kt. Self-sign-up is off server-side (see auth-stack.ts) — this only ever signs in to an account already created via admin-create-user. */
-export default function LoginPage() {
+export default function LoginPage({ onForgotPassword }: { onForgotPassword: () => void }) {
   const { signIn } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -51,6 +51,9 @@ export default function LoginPage() {
         </div>
         <button className="btn" type="submit" disabled={isSubmitting || !username.trim() || !password} style={{ width: '100%' }}>
           {isSubmitting ? 'Signing in…' : 'Sign in'}
+        </button>
+        <button type="button" className="link-button" onClick={onForgotPassword}>
+          Forgot password?
         </button>
       </form>
     </div>

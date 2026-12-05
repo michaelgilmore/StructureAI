@@ -91,6 +91,23 @@ stored anywhere. This feature is purely the convenience of not having to
 retype the password on a *new* sign-in (e.g. after an explicit sign-out or
 a fresh install).
 
+## Forgot password
+
+"Forgot password?" on the login screen leads to `ui/login/ForgotPasswordScreen.kt`
++ `ForgotPasswordViewModel.kt` — a two-step flow (request a code, then
+submit the code with a new password) backed by
+`CognitoAuthManager.beginForgotPassword`/`ForgotPasswordFlow.confirm` in
+`auth/CognitoAuthManager.kt`, which wrap the SDK's own
+`CognitoUser.forgotPasswordInBackground`/`ForgotPasswordContinuation`
+callback flow.
+
+No backend/CDK change was needed for this: `auth-stack.ts`'s `UserPool`
+already has `accountRecovery: cognito.AccountRecovery.EMAIL_ONLY` and
+`autoVerify: { email: true }` set, so Cognito already emails a reset code
+on request — this feature is a client-only addition on top of that.
+
+`web-app/` has the same feature — see its own README's "Account" section.
+
 ## Offline sync model
 
 Each todo is one row in Room (`TodoEntity`) with a `syncState` column

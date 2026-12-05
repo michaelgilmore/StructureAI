@@ -8,10 +8,13 @@ import com.amazonaws.mobileconnectors.cognitoidentityprovider.CognitoUserPool
 import com.amazonaws.mobileconnectors.cognitoidentityprovider.CognitoUserSession
 import com.amazonaws.mobileconnectors.cognitoidentityprovider.continuations.AuthenticationContinuation
 import com.amazonaws.mobileconnectors.cognitoidentityprovider.continuations.AuthenticationDetails
+import com.amazonaws.mobileconnectors.cognitoidentityprovider.continuations.ForgotPasswordContinuation
 import com.amazonaws.mobileconnectors.cognitoidentityprovider.continuations.MultiFactorAuthenticationContinuation
 import com.amazonaws.mobileconnectors.cognitoidentityprovider.exceptions.CognitoNotAuthorizedException
 import com.amazonaws.mobileconnectors.cognitoidentityprovider.handlers.AuthenticationHandler
+import com.amazonaws.mobileconnectors.cognitoidentityprovider.handlers.ForgotPasswordHandler
 import com.amazonaws.regions.Regions
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -47,6 +50,12 @@ import kotlin.coroutines.resumeWithException
  * kept no username around to report). Whatever `CognitoUserPool`'s
  * constructor and the remaining callback shapes turn out to need is still
  * the next thing to check if this gets further than these two.
+ *
+ * The forgot-password addition below ([beginForgotPassword], the sibling
+ * [ForgotPasswordFlow] class) was checked against the actual SDK 2.75.1
+ * source (CognitoUser.java, ForgotPasswordHandler.java,
+ * ForgotPasswordContinuation.java, CognitoUserCodeDeliveryDetails.java) at
+ * the time it was written, unlike the rest of this file.
  */
 class CognitoAuthManager(
     context: Context,
@@ -160,6 +169,71 @@ class CognitoAuthManager(
         userPool.currentUser?.signOut()
     }
 
+    /**
+     * Starts the "forgot password" flow for [username] — this is what
+     * triggers Cognito to actually send the reset code (account recovery is
+     * already configured server-side as EMAIL_ONLY, see auth-stack.ts, so no
+     * backend change was needed for this feature). Returns a
+     * [ForgotPasswordFlow] once the code has been sent; call
+     * [ForgotPasswordFlow.confirm] on it with the code the user received and
+     * their new password to finish the reset. Throws if the flow can't even
+     * start (e.g. unknown username).
+     *
+     * The two-step shape here (this function to request the code, a
+     * separate [ForgotPasswordFlow.confirm] to submit it) mirrors the SDK's
+     * own shape: [CognitoUser.forgotPasswordInBackground] takes a single
+     * [ForgotPasswordHandler] whose `getResetCode` callback fires once the
+     * code is sent and whose `onSuccess`/`onFailure` fire again later, after
+     * [ForgotPasswordContinuation.continueTask] is called with the code and
+     * new password — i.e. one handler instance spans both network round
+     * trips. [ForgotPasswordFlow] is what lets that second half resume a
+     * *different* suspend call than this one.
+     */
+    suspend fun beginForgotPassword(username: String): ForgotPasswordFlow = suspendCancellableCoroutine { cont ->
+        Log.d(TAG, "beginForgotPassword: starting for '$username'")
+        val user = userPool.getUser(username)
+        // A plain nullable var, not `lateinit` — `::flow.isInitialized` only
+        // works for member/top-level lateinit properties; Kotlin doesn't
+        // support that check (or even a plain `::flow` reference) on a local
+        // variable, which is exactly the "references to variables aren't
+        // supported" error this replaced.
+        var flow: ForgotPasswordFlow? = null
+        user.forgotPasswordInBackground(object : ForgotPasswordHandler {
+            override fun getResetCode(continuation: ForgotPasswordContinuation) {
+                // Checked against the real source (ForgotPasswordContinuation.java,
+                // CognitoUserCodeDeliveryDetails.java): getParameters()/getDestination()
+                // exist exactly as used here. The destination string's masking
+                // format (e.g. "m***@gmail.com") isn't documented by the SDK
+                // itself, so the fallback below is just defensive, not a sign
+                // this is unverified.
+                val destination = continuation.parameters?.destination ?: "your email"
+                Log.d(TAG, "beginForgotPassword: code sent to $destination")
+                val newFlow = ForgotPasswordFlow(continuation, destination)
+                flow = newFlow
+                if (cont.isActive) cont.resume(newFlow)
+            }
+
+            override fun onSuccess() {
+                // Fires when confirm()'s continueTask() succeeds, not from
+                // this initial call (getResetCode always fires first and
+                // already resumed `cont` by then) — route it to the
+                // confirm-phase coroutine instead.
+                flow?.onConfirmSuccess()
+            }
+
+            override fun onFailure(exception: Exception) {
+                val currentFlow = flow
+                if (currentFlow != null) {
+                    currentFlow.onConfirmFailure(exception)
+                } else {
+                    // Failed before a code was ever sent (e.g. unknown username).
+                    Log.e(TAG, "beginForgotPassword: failed for '$username'", exception)
+                    if (cont.isActive) cont.resumeWithException(exception)
+                }
+            }
+        })
+    }
+
     private fun mapSignInFailure(exception: Exception): Exception = when (exception) {
         is CognitoNotAuthorizedException -> SignInException.InvalidCredentials(exception)
         else -> SignInException.Other(exception)
@@ -173,4 +247,43 @@ class CognitoAuthManager(
 sealed class SignInException(cause: Throwable) : Exception(cause) {
     class InvalidCredentials(cause: Throwable) : SignInException(cause)
     class Other(cause: Throwable) : SignInException(cause)
+}
+
+/**
+ * Handle for the second half of a forgot-password flow, returned by
+ * [CognitoAuthManager.beginForgotPassword] once Cognito has sent a reset
+ * code. [destination] is the masked contact info the SDK reports (e.g.
+ * "m***@gmail.com") — show it so the user knows where to look. Call
+ * [confirm] exactly once, with the code the user received and their new
+ * password.
+ *
+ * This wraps [sdkContinuation] (a one-shot SDK object good for exactly one
+ * [confirm] call) together with a *second* coroutine continuation, because
+ * the underlying [ForgotPasswordHandler]'s onSuccess/onFailure — fired when
+ * [confirm]'s continueTask() completes — belong to the handler instance
+ * created back in `beginForgotPassword`, not to this call. [onConfirmSuccess]
+ * / [onConfirmFailure] are that handler's bridge into whichever [confirm]
+ * call is currently waiting.
+ */
+class ForgotPasswordFlow internal constructor(
+    private val sdkContinuation: ForgotPasswordContinuation,
+    val destination: String,
+) {
+    private var confirmContinuation: CancellableContinuation<Unit>? = null
+
+    internal fun onConfirmSuccess() {
+        confirmContinuation?.let { if (it.isActive) it.resume(Unit) }
+    }
+
+    internal fun onConfirmFailure(exception: Exception) {
+        confirmContinuation?.let { if (it.isActive) it.resumeWithException(exception) }
+    }
+
+    /** Submits the code and new password. Throws on failure (wrong/expired code, password policy violation, etc.) with the SDK's own message. */
+    suspend fun confirm(code: String, newPassword: String): Unit = suspendCancellableCoroutine { cont ->
+        confirmContinuation = cont
+        sdkContinuation.setVerificationCode(code)
+        sdkContinuation.setPassword(newPassword)
+        sdkContinuation.continueTask()
+    }
 }

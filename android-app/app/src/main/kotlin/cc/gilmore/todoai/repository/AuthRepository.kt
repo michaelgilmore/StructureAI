@@ -1,6 +1,7 @@
 package cc.gilmore.todoai.repository
 
 import cc.gilmore.todoai.auth.CognitoAuthManager
+import cc.gilmore.todoai.auth.ForgotPasswordFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,9 @@ class AuthRepository(private val authManager: CognitoAuthManager) {
         authManager.signOut()
         _isSignedIn.value = false
     }
+
+    /** Starts a password-reset flow for [username] (sends the reset code). Call [ForgotPasswordFlow.confirm] on the result to finish it. Does not touch [isSignedIn] — this is only reachable from the signed-out login screen anyway. */
+    suspend fun beginForgotPassword(username: String): ForgotPasswordFlow = authManager.beginForgotPassword(username)
 
     /** Used by AuthInterceptor. A null result means "not authenticated" — the request goes out without a Bearer header and the API will 401 it. */
     suspend fun currentIdTokenOrNull(): String? {

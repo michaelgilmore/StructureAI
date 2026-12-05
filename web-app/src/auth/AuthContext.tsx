@@ -12,6 +12,9 @@ interface AuthContextValue {
   username: string | null;
   signIn: (username: string, password: string) => Promise<void>;
   signOut: () => void;
+  /** Starts a password-reset flow (sends the reset code). Call confirmForgotPassword after with the code and new password. Doesn't touch isSignedIn/username — only reachable from the signed-out login flow anyway. */
+  beginForgotPassword: (username: string) => Promise<void>;
+  confirmForgotPassword: (username: string, code: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -40,7 +43,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ isSignedIn, username, signIn, signOut }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider
+      value={{
+        isSignedIn,
+        username,
+        signIn,
+        signOut,
+        beginForgotPassword: cognito.beginForgotPassword,
+        confirmForgotPassword: cognito.confirmForgotPassword,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
   );
 }
 

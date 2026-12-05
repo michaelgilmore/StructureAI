@@ -240,6 +240,17 @@ button, input, textarea, select {
   font-size: 0.9rem;
 }
 
+.link-button {
+  background: none;
+  border: none;
+  color: var(--color-primary);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 8px 0;
+  text-align: center;
+  width: 100%;
+}
+
 .login-wrap {
   min-height: 100vh;
   display: flex;

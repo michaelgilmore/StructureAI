@@ -37,6 +37,7 @@ import cc.gilmore.todoai.model.ChatSubjectType
 import cc.gilmore.todoai.ui.dialog.DialogScreen
 import cc.gilmore.todoai.ui.goals.GoalsAndRoutinesScreen
 import cc.gilmore.todoai.ui.insights.InsightsScreen
+import cc.gilmore.todoai.ui.login.ForgotPasswordScreen
 import cc.gilmore.todoai.ui.login.LoginScreen
 import cc.gilmore.todoai.ui.planner.PlannerScreen
 import cc.gilmore.todoai.ui.pod.PodScreen
@@ -175,7 +176,26 @@ fun TodoAiNavGraph(container: AppContainer, initialTodoIdFromNotification: Strin
                 CircularProgressIndicator()
             }
         }
-        false -> LoginScreen(authRepository = container.authRepository, credentialStore = container.credentialStore)
+        false -> {
+            // Forgot-password is reached from the Login screen, but Login
+            // itself isn't part of the NavHost below (that whole graph only
+            // composes once isSignedIn == true) — so this is local state,
+            // not a nav route, same spirit as voicePromptDecision/showSplash
+            // above.
+            var showForgotPassword by remember { mutableStateOf(false) }
+            if (showForgotPassword) {
+                ForgotPasswordScreen(
+                    authRepository = container.authRepository,
+                    onBack = { showForgotPassword = false },
+                )
+            } else {
+                LoginScreen(
+                    authRepository = container.authRepository,
+                    credentialStore = container.credentialStore,
+                    onForgotPassword = { showForgotPassword = true },
+                )
+            }
+        }
         true -> {
             val backStackEntry by navController.currentBackStackEntryAsState()
             // destination.route is the route *template* ("todoDetail?todoId={todoId}"),
