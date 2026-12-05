@@ -1,5 +1,6 @@
 package cc.gilmore.todoai.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -42,6 +44,7 @@ fun SettingsScreen(
     aiModeStore: AiModeStore,
     voiceLaunchPreferenceStore: VoiceLaunchPreferenceStore,
     onBack: () -> Unit,
+    onOpenInsights: () -> Unit,
 ) {
     val viewModel: SettingsViewModel = viewModel { SettingsViewModel(authRepository, aiModeStore, voiceLaunchPreferenceStore) }
     val aiMode by viewModel.aiMode.collectAsState()
@@ -127,6 +130,20 @@ fun SettingsScreen(
 
             HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
 
+            SectionHeader("Insights")
+            // Reachable from here rather than a new bottom-nav tab, same
+            // reasoning as Day Review living on the Today tab — see
+            // PodScreen.kt's matching comment and docs/architecture.md
+            // §12.5. Just a plain `GET /stats` on open (InsightsScreen),
+            // no AI call.
+            SettingsNavRow(
+                title = "Routines, goals & journaling",
+                subtitle = "Adherence trends, goal timelines, and how consistently you're reviewing each day",
+                onClick = onOpenInsights,
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+
             SectionHeader("About")
             // Sourced from R.string.app_name — see LoginScreen.kt's matching comment.
             SettingsRow(title = stringResource(R.string.app_name), subtitle = "Version ${BuildConfig.VERSION_NAME}")
@@ -156,6 +173,24 @@ private fun SettingsRow(title: String, subtitle: String? = null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+}
+
+/** Like [SettingsRow], but clickable with a trailing chevron — for a row that navigates somewhere (today just Insights) rather than merely displaying a value. */
+@Composable
+private fun SettingsNavRow(title: String, subtitle: String? = null, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

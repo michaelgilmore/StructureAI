@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
@@ -82,6 +83,7 @@ fun PodScreen(
     onAddTodo: () -> Unit,
     onOpenSettings: () -> Unit,
     onStartPlanning: () -> Unit,
+    onReviewToday: () -> Unit,
 ) {
     val viewModel: PodViewModel = viewModel { PodViewModel(repository, connectivityObserver, voiceLaunchPreferenceStore) }
     val uiState by viewModel.uiState.collectAsState()
@@ -137,6 +139,16 @@ fun PodScreen(
                         } else {
                             Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
                         }
+                    }
+                    // Opens the evening Day Review — same Dialog shell as
+                    // Planner's "Ask AI", grounded in today's date instead
+                    // of a todo/plan (subjectType = DAY_REVIEW, subjectId =
+                    // today, wire-formatted — see docs/architecture.md
+                    // §12.2 and ChatSubjectType.DAY_REVIEW's doc comment).
+                    // Reachable from here rather than a new bottom-nav tab,
+                    // same reasoning as Insights living under Settings.
+                    IconButton(onClick = onReviewToday) {
+                        Icon(Icons.Filled.NightsStay, contentDescription = "Review today")
                     }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "Settings")

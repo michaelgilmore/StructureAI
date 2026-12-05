@@ -144,7 +144,7 @@ export type AiMode = 'cloud' | 'home';
 export type AiRequestKind = 'plan' | 'chat';
 export type AiRequestStatus = 'sent' | 'done' | 'failed';
 export type PlanScope = 'day' | 'week' | 'month' | 'year';
-export type ChatSubjectType = 'plan' | 'todo' | 'general' | 'planning';
+export type ChatSubjectType = 'plan' | 'todo' | 'general' | 'planning' | 'day-review';
 export type ChatRole = 'user' | 'assistant';
 
 export interface PlanItem {
@@ -303,4 +303,65 @@ export interface HomeStatusItem extends HomeStatus {
   SK: 'HOME#status';
   entityType: 'HOME_STATUS';
   userId: string;
+}
+
+// ---------------------------------------------------------------------------
+// Journal & Insights (Phase 5). See ../docs/architecture.md §12 and
+// ../docs/decisions/0005-day-review-reuses-chat-not-a-new-ai-kind.md /
+// 0006-goal-progress-is-a-logged-timeline-not-a-counter.md for why these
+// are shaped the way they are.
+// ---------------------------------------------------------------------------
+
+export interface JournalEntry {
+  /** Always equal to `date` — see JournalEntryItem's SK doc comment on why that's enough to keep this naturally unique per day. */
+  id: string;
+  userId: string;
+  /** Calendar date, YYYY-MM-DD — the day this entry is ABOUT, not when it was saved. Same no-timezone convention as Todo.dueDate. */
+  date: string;
+  narrative: string;
+  /** The Day Review Conversation this was drafted from, if any — see ChatSubjectType's 'day-review' case. */
+  conversationId?: string;
+  /** That day's Plan SK (`PLAN#day#{date}`), if one was generated — not a full reference, same lightweight-pointer convention as PendingAiRequest.resultRef. */
+  planRef?: string;
+  /** Which engine drafted `narrative`, if the user didn't write it by hand. Absent for a hand-written or migrated (§12.6) entry. */
+  engine?: AiMode;
+  /**
+   * Snapshotted at save time from the same Todo query journal-api used to
+   * apply `confirmedTodoIds` — deliberately NOT recomputed later, so
+   * editing or deleting a todo afterward doesn't retroactively change what
+   * a past day's numbers say (see docs/architecture.md §12.2).
+   */
+  stats: {
+    todosPlanned: number;
+    todosCompleted: number;
+    todosCarriedOver: number;
+  };
+  createdAt: string;
+  /** Moves if the entry is edited/re-saved later — re-saving the same date overwrites, see JournalEntryItem's SK doc comment. */
+  updatedAt: string;
+}
+
+/** The DynamoDB item shape for a JournalEntry — one per calendar date (SK keyed on `date`, not a random id), so saving again for a date already reviewed overwrites that day's entry rather than creating a duplicate — see docs/architecture.md §12.2. */
+export interface JournalEntryItem extends JournalEntry {
+  PK: string;
+  SK: string; // JOURNAL#{date}
+  entityType: 'JOURNAL';
+}
+
+export interface GoalProgressNote {
+  id: string;
+  userId: string;
+  goalId: string;
+  /** Calendar date, YYYY-MM-DD — the Day Review this note came from, not necessarily the goal's own timeline in any other sense. */
+  date: string;
+  note: string;
+  conversationId?: string;
+  createdAt: string;
+}
+
+/** The DynamoDB item shape for a GoalProgressNote — a dated log per goal, not a field on the Goal record itself (see Decision 0006). SK includes both goalId and date so a query can list one goal's whole timeline via begins_with(SK, "GOALNOTE#{goalId}#"). */
+export interface GoalProgressNoteItem extends GoalProgressNote {
+  PK: string;
+  SK: string; // GOALNOTE#{goalId}#{date}
+  entityType: 'GOAL_PROGRESS_NOTE';
 }

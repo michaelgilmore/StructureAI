@@ -60,6 +60,14 @@ object NetworkModule {
     fun buildRoutineApiService(authRepository: AuthRepository): RoutineApiService =
         buildService(authRepository, "buildRoutineApiService", RoutineApiService::class.java)
 
+    /** Same Retrofit setup again, for aws-backend/lambdas/journal-api — see JournalApiService.kt. */
+    fun buildJournalApiService(authRepository: AuthRepository): JournalApiService =
+        buildService(authRepository, "buildJournalApiService", JournalApiService::class.java)
+
+    /** Same Retrofit setup again, for aws-backend/lambdas/stats — see StatsApiService.kt. */
+    fun buildStatsApiService(authRepository: AuthRepository): StatsApiService =
+        buildService(authRepository, "buildStatsApiService", StatsApiService::class.java)
+
     private fun <T> buildService(authRepository: AuthRepository, callerTag: String, service: Class<T>): T {
         // Printed because Retrofit.Builder().baseUrl(...) throws
         // IllegalArgumentException for a malformed URL, and a leftover

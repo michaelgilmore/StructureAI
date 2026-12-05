@@ -1,6 +1,6 @@
 ---
 status: draft v2 — Phase 0 implementation underway
-updated: 2026-08-30
+updated: 2026-12-04
 ---
 
 # Structure — Architecture
@@ -27,6 +27,7 @@ house needs an open port.
 9. [Security & assumptions](#09--security--assumptions)
 10. [Open questions](#10--open-questions)
 11. [Roadmap](#11--roadmap)
+12. [Daily Review, Journal & Insights (Phase 5)](#12--daily-review-journal--insights-phase-5)
 
 ---
 
@@ -364,11 +365,14 @@ flagging rather than burying:
 ## 10 — Open questions
 
 Home hardware, reminders/recurrence, and data import were resolved in the
-v2 review and are folded into the sections above. One remains:
+v2 review and are folded into the sections above. Two remain:
 
 - **AWS account** — deploying Phase 0 needs an AWS account with billing set
   up and Bedrock model access requested for the Claude models in the target
   region.
+- **Historical journal import** — whether/how to backfill the existing
+  Google Doc's date-headed entries into the new `JournalEntry` type once it
+  exists. Deliberately deferred — see §12.6.
 
 ## 11 — Roadmap
 
@@ -407,3 +411,234 @@ before the next one starts.
    is intentionally the next round of work, not this one.
 4. **Polish** — widgets, offline conflict resolution, upgrading the home
    model past 8B, and whatever phase 1–3 usage surfaces as actually annoying.
+5. **Daily Review, Journal & Insights** — an evening chat
+   (`subjectType: "day-review"`) that turns into a saved prose
+   `JournalEntry`, confirms todo completions and goal-progress notes
+   through the app's existing update paths, and a new read-only Insights
+   view over routine adherence, goal timelines, and journaling
+   consistency. *Written — see §12 — backend (`journal-api`/`stats`
+   lambdas + CDK routes) and the Android client (Day Review reachable from
+   the Today tab, Insights from Settings) both. Same caveat as every other
+   phase above that was written in this kind of session: not yet
+   deployed, built, or verified by an actual compiler — see
+   [`aws-backend/README.md`](../aws-backend/README.md#about-verification)
+   and `android-app/README.md`'s "About verification".*
+
+## 12 — Daily Review, Journal & Insights (Phase 5)
+
+*Written — backend (`shared/journal-schema.ts`, `shared/todo-complete.ts`,
+`lambdas/journal-api/`, `lambdas/stats/`, the `ai-orchestrator`/`api-stack.ts`
+changes below) and the Android client (§12.5) both — in the same session
+that wrote this section, without a compiler available to check any of it
+(see roadmap item 5). Designed first and built right after, same
+reasoning as recurrence/reminders in Decision 0004: the new fields touch
+`shared/types.ts` closely enough that building client UI before the
+schema was settled would have meant revisiting it.*
+
+The goal: start each day discussing the plan, end each day discussing
+what did and didn't happen, and have both sides produce something more
+useful than a checked box — a plan for the day already exists (§07, §08);
+what's missing is the evening half, and a way to see trends instead of
+just today.
+
+### 12.1 — Morning: unchanged
+
+Nothing new. The day-scope Planner (`kind: "plan", scope: "day"`) and its
+Dialog (`subjectType: "plan"` or `"planning"`) already do this end to end
+— the habit this is meant to support already has a screen.
+
+### 12.2 — Evening: the Day Review
+
+A new `ChatSubjectType`, `"day-review"`, riding the *existing*
+`kind: "chat"` request — not a new `AiRequestKind`. See Decision 0005 for
+why.
+
+| | |
+|---|---|
+| Request | `POST /ai/request { kind: "chat", subjectType: "day-review", subjectId: "<date>", message }` — same shape as every other chat subject (`docs/api/README.md`'s `POST /ai/request`); `subjectId` is the `YYYY-MM-DD` being reviewed, defaulting to today (UTC) when the app starts the conversation. |
+| Context | The orchestrator's `buildSubjectContext` gets a new `'day-review'` branch: that date's day-scope Plan if one exists (`PLAN#day#{date}`), every Todo with `dueDate == date` *or* `completedAt`'s calendar date `== date` (so something finished today but due yesterday still shows up — carried-forward work shouldn't disappear from the review), each active Routine's current-period tally (the same computation `'planning'` already does), and active Goals (title + notes, same as `'planning'`). |
+| System prompt | New branch in `buildChatSystemPrompt`: ask what got done and what didn't, and why, in plain conversation — listen for a plain-language mention of completion ("finished the Glaukos prep") rather than requiring a command. |
+| Output | `chatToolOutputSchema` gains one new optional field — see below. |
+
+**`journalDraft`** — proposed only once the conversation has enough to
+summarize (not every turn), exactly the same trust level as
+`suggestedDueDateChanges`: surfaced to the user as an editable draft,
+nothing written until they confirm.
+
+```ts
+// shared/ai-schema.ts — chatToolOutputSchema addition
+journalDraft?: {
+  narrative: string;                              // first-person prose — the actual diary entry
+  todosToComplete?: string[];                      // todo ids the conversation implies are done — proposal only
+  goalNotes?: { goalId: string; note: string }[];  // short progress notes — proposal only
+}
+```
+
+`todosToComplete` and `goalNotes[].goalId` are gated against that turn's
+candidate set before the response ever reaches the app — a new
+`filterValidJournalDraft` alongside `ai-finalize.ts`'s existing
+`filterValidDueDateChanges`, same integrity guard, same reason (a
+forced-tool-choice reply is valid JSON, never a guarantee every id in it
+was actually offered).
+
+**Saving — `POST /journal`** (new endpoint, Cognito-authenticated, same
+pattern as `/todos`):
+
+```jsonc
+{
+  "date": "2026-12-04",
+  "narrative": "...",                 // the (possibly user-edited) draft text
+  "conversationId": "...",            // optional — which Day Review this came from
+  "confirmedTodoIds": ["..."],        // optional — only the ones the user left checked
+  "confirmedGoalNotes": [{ "goalId": "...", "note": "..." }]  // optional
+}
+```
+
+What it does, in order:
+1. For each `confirmedTodoIds`, the same update path
+   `lambdas/todo-api/index.ts`'s `updateTodo` already uses
+   (`status → "done"`, `completedAt` server-stamped) — reused, not
+   reimplemented, the same principle `suggestedDueDateChanges` already
+   established by going through `PATCH /todos/{id}` rather than a parallel
+   write.
+2. Writes one `GoalProgressNote` item per `confirmedGoalNotes` entry
+   (§12.3, Decision 0006).
+3. Snapshots `todosPlanned` / `todosCompleted` / `todosCarriedOver` from
+   the same Todo query used to build context, and writes the
+   `JournalEntry` item.
+
+One entry per calendar day (`SK: JOURNAL#{date}`) — reopening the review
+later and saving again overwrites that day's entry, the way editing a
+diary page replaces it rather than appending a duplicate. The underlying
+`Conversation` record keeps the full back-and-forth regardless of
+whether/how the draft was edited before saving.
+
+> **Design note (Decision 0005)** — a day review could instead have been
+> a third `AiRequestKind` with its own finalize/persist path, mirroring
+> how `plan` and `chat` already differ. Riding `chat` instead means zero
+> changes to Home-mode's wire format (`shared/telegram.ts`), the
+> retry/fallback logic (§07), or `PendingAiRequest` — a day review gets
+> Phase 3's Telegram bridge for free, once that exists, the same way every
+> other chat subject will.
+
+### 12.3 — Data model additions
+
+| Entity | Key fields |
+|---|---|
+| **JournalEntry** | date (`YYYY-MM-DD`, == `id`), narrative, conversationId?, planRef?, engine?, stats { todosPlanned, todosCompleted, todosCarriedOver }, createdAt, updatedAt |
+| **GoalProgressNote** | goalId, date, note, conversationId?, createdAt |
+
+```ts
+// shared/types.ts additions
+
+export interface JournalEntry {
+  id: string;              // == date, so JOURNAL#{date} is naturally unique
+  userId: string;
+  date: string;             // YYYY-MM-DD — the day this is about, not when it was saved
+  narrative: string;
+  conversationId?: string;  // the Day Review Conversation this was drafted from, if any
+  planRef?: string;         // that day's Plan SK (PLAN#day#{date}), if one was generated
+  engine?: AiMode;          // which engine drafted the narrative, if the user didn't hand-write it
+  stats: {
+    todosPlanned: number;
+    todosCompleted: number;
+    todosCarriedOver: number;  // planned for this date, still open as of save time
+  };
+  createdAt: string;
+  updatedAt: string;        // moves if the entry is edited/re-saved later
+}
+
+export interface JournalEntryItem extends JournalEntry {
+  PK: string;
+  SK: string;               // JOURNAL#{date}
+  entityType: 'JOURNAL';
+}
+
+export interface GoalProgressNote {
+  id: string;
+  userId: string;
+  goalId: string;
+  date: string;              // YYYY-MM-DD
+  note: string;
+  conversationId?: string;
+  createdAt: string;
+}
+
+export interface GoalProgressNoteItem extends GoalProgressNote {
+  PK: string;
+  SK: string;                // GOALNOTE#{goalId}#{date}
+  entityType: 'GOAL_PROGRESS_NOTE';
+}
+```
+
+```ts
+// shared/dynamo.ts additions
+export function journalKey(userId: string, date: string): { PK: string; SK: string } {
+  return { PK: userKey(userId), SK: `JOURNAL#${date}` };
+}
+
+export function goalProgressKey(userId: string, goalId: string, date: string): { PK: string; SK: string } {
+  return { PK: userKey(userId), SK: `GOALNOTE#${goalId}#${date}` };
+}
+```
+
+No new GSI — both are queried the same way Todos already are:
+`PK = USER#{id}`, `SK` `begins_with` the entity's prefix.
+
+### 12.4 — Insights (`GET /stats`)
+
+New endpoint, Cognito-authenticated, no body, computed on demand — no
+precomputed/cached item (see Design note below). Covers the two things
+you asked for:
+
+| Section | What it reports |
+|---|---|
+| **Routine adherence** | Per active Routine: current-period `doneCount`/`targetCount` (already computed live for `'planning'` context, §07), plus a trailing history — the last 8 periods, grouped from completed Todos sharing that `routineId` — so a trend is visible, not just today's tally. |
+| **Goal timeline** | Per active Goal: its `GoalProgressNote`s, ordered by date. A log, not a chart — see Decision 0006 for why Goals don't get a numeric progress bar the way Routines do. |
+| **Journaling consistency** | Total entries; entries in the last 7/30 days; current streak (consecutive calendar days with an entry); longest streak on record; a word-count trend (entries grouped by week, average `narrative` word count). |
+
+> **Design note** — computed fresh on every call rather than
+> precomputed/cached. Unlike `GET /home/status` (also a plain read, §04),
+> there's no live external system to poll here — it's one query per
+> entity type (`TODO#`, `ROUTINE#`, `GOAL#`, `JOURNAL#`, `GOALNOTE#`),
+> aggregated in the Lambda's memory, the same single-user-scale reasoning
+> §05 and §09 already lean on elsewhere in this design. Worth revisiting
+> only if entry/todo counts ever grow enough to make a full per-user table
+> scan slow, which at one person's daily usage is a long way off.
+
+### 12.5 — Clients
+
+Android built first (the web app hasn't picked this up yet). Both new
+screens are reachable from an existing screen rather than a new
+bottom-nav tab — the explicit call made before building this:
+
+- **Morning** — no new screen; existing Planner/Dialog already cover it
+  (§12.1).
+- **Evening** — "Day Review": the existing Dialog screen
+  (`ui/dialog/DialogScreen.kt`/`DialogViewModel.kt`), opened via a new
+  "Review today" action in the Today tab's top bar
+  (`ui/pod/PodScreen.kt`) — `ChatSubjectType.DAY_REVIEW`, `subjectId` =
+  today's date. One addition to the Dialog shell: when a reply carries
+  `journalDraft`, it renders as an editable card (`JournalDraftCard` in
+  `DialogScreen.kt`) — narrative textarea pre-filled, a checkbox per
+  `todosToComplete` entry (resolved to a title via Room), one row per
+  `goalNotes` entry (resolved to a goal title via `GoalRepository`), and a
+  "Save journal entry" button that calls `POST /journal`
+  (`JournalRepository.saveEntry`) with whatever's still checked/edited.
+  Any todos the server actually completed come back and are folded into
+  Room via the same `TodoRepository.upsertFromServer` AI-created todos
+  already use.
+- **Insights** — `ui/insights/InsightsScreen.kt` (read-only, numbers not
+  charts — see that file's doc comment), reachable from a new row under
+  Settings (`SettingsScreen.kt`'s "Insights" section). A plain `GET
+  /stats` on open (`StatsRepository`/`InsightsViewModel`), no AI call, no
+  local cache — refreshed again via the toolbar action, not kept live.
+
+### 12.6 — The existing Google Doc
+
+Deferred (see §10) — not designed this round. Once `JournalEntry` exists,
+a migration is mechanical: parse the doc's date-headed sections, write one
+`JournalEntry` per date with no `conversationId`/`planRef` (nothing
+AI-generated produced them) and `stats` either zeroed or left absent if
+the historical todo data to compute it from isn't available. Worth doing
+once the shape above is proven, not before.

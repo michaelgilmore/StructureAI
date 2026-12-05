@@ -36,6 +36,7 @@ import cc.gilmore.todoai.TodoAiApplication
 import cc.gilmore.todoai.model.ChatSubjectType
 import cc.gilmore.todoai.ui.dialog.DialogScreen
 import cc.gilmore.todoai.ui.goals.GoalsAndRoutinesScreen
+import cc.gilmore.todoai.ui.insights.InsightsScreen
 import cc.gilmore.todoai.ui.login.LoginScreen
 import cc.gilmore.todoai.ui.planner.PlannerScreen
 import cc.gilmore.todoai.ui.pod.PodScreen
@@ -64,6 +65,7 @@ private object Routes {
     const val PLANNER = "planner"
     const val DIALOG = "dialog"
     const val SETTINGS = "settings"
+    const val INSIGHTS = "insights"
     const val REPORT = "report"
     const val SUBJECT_TYPE_ARG = "subjectType"
     const val SUBJECT_ID_ARG = "subjectId"
@@ -298,6 +300,10 @@ fun TodoAiNavGraph(container: AppContainer, initialTodoIdFromNotification: Strin
                             },
                             onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                             onStartPlanning = { navController.navigate(dialogRoute(ChatSubjectType.PLANNING, null, "Planning")) },
+                            onReviewToday = {
+                                val today = DateUtils.formatDueDate(LocalDate.now())
+                                navController.navigate(dialogRoute(ChatSubjectType.DAY_REVIEW, today, "Day Review"))
+                            },
                         )
                     }
                     composable(Routes.SETTINGS) {
@@ -305,6 +311,13 @@ fun TodoAiNavGraph(container: AppContainer, initialTodoIdFromNotification: Strin
                             authRepository = container.authRepository,
                             aiModeStore = container.aiModeStore,
                             voiceLaunchPreferenceStore = container.voiceLaunchPreferenceStore,
+                            onBack = { navController.popBackStack() },
+                            onOpenInsights = { navController.navigate(Routes.INSIGHTS) },
+                        )
+                    }
+                    composable(Routes.INSIGHTS) {
+                        InsightsScreen(
+                            statsRepository = container.statsRepository,
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -355,6 +368,8 @@ fun TodoAiNavGraph(container: AppContainer, initialTodoIdFromNotification: Strin
                         DialogScreen(
                             aiRepository = container.aiRepository,
                             todoRepository = container.todoRepository,
+                            goalRepository = container.goalRepository,
+                            journalRepository = container.journalRepository,
                             subjectType = subjectType,
                             subjectId = subjectId,
                             subjectLabel = subjectLabel,

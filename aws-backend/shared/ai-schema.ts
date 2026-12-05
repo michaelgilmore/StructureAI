@@ -30,16 +30,17 @@ export const planRequestSchema = z.object({
 export const chatRequestSchema = z.object({
   kind: z.literal('chat'),
   mode: modeSchema,
-  subjectType: z.enum(['plan', 'todo', 'general', 'planning']).default('general'),
+  subjectType: z.enum(['plan', 'todo', 'general', 'planning', 'day-review']).default('general'),
   /**
-   * A todo id (subjectType='todo') or a Plan's `{scope}#{periodStart}`
-   * (subjectType='plan'). Absent for 'general' and for 'planning' — unlike
-   * 'plan' (which discusses one already-generated, stored Plan record),
-   * 'planning' isn't grounded in any stored record at all; each turn is
-   * re-grounded against the user's current open todos fresh (see
-   * lambdas/ai-orchestrator/index.ts's buildSubjectContext) since the whole
-   * point is reacting to today's live state, not a snapshot from whenever
-   * a plan was last generated.
+   * A todo id (subjectType='todo'), a Plan's `{scope}#{periodStart}`
+   * (subjectType='plan'), or a `YYYY-MM-DD` date (subjectType='day-review'
+   * — see docs/architecture.md §12.2). Absent for 'general' and for
+   * 'planning' — unlike 'plan' (which discusses one already-generated,
+   * stored Plan record), 'planning' isn't grounded in any stored record at
+   * all; each turn is re-grounded against the user's current open todos
+   * fresh (see lambdas/ai-orchestrator/index.ts's buildSubjectContext)
+   * since the whole point is reacting to today's live state, not a
+   * snapshot from whenever a plan was last generated.
    */
   subjectId: z.string().max(200).optional(),
   /** Omit to start a new conversation; pass an existing Conversation.id to continue one. */
@@ -102,12 +103,36 @@ export const dueDateChangeSchema = z.object({
 });
 export type DueDateChangeSuggestion = z.infer<typeof dueDateChangeSchema>;
 
+/**
+ * A day review's proposed journal entry — see docs/architecture.md §12.2
+ * and Decision 0005. Proposal only, same trust level as
+ * dueDateChangeSchema above: nothing is written until the user confirms
+ * it via `POST /journal`, and `todosToComplete`/`goalNotes[].goalId` are
+ * gated against that turn's candidate set server-side (see
+ * ai-finalize.ts's filterValidJournalDraft) before this ever reaches the
+ * app, same integrity guard dueDateChangeSchema already gets.
+ */
+export const journalGoalNoteSchema = z.object({
+  goalId: z.string().min(1),
+  note: z.string().trim().min(1).max(500),
+});
+export type JournalGoalNoteSuggestion = z.infer<typeof journalGoalNoteSchema>;
+
+export const journalDraftSchema = z.object({
+  narrative: z.string().trim().min(1).max(4000),
+  todosToComplete: z.array(z.string().min(1)).max(50).optional(),
+  goalNotes: z.array(journalGoalNoteSchema).max(20).optional(),
+});
+export type JournalDraftSuggestion = z.infer<typeof journalDraftSchema>;
+
 export const chatToolOutputSchema = z.object({
   reply: z.string().trim().min(1).max(4000),
   /** Zero or more todos to actually create right now — see aiCreateTodoSchema's doc comment. Absent/empty means nothing to create this turn. */
   createTodos: z.array(aiCreateTodoSchema).max(10).optional(),
   /** Zero or more suggested due-date changes for todos that already exist — see dueDateChangeSchema's doc comment. Only ever populated in a 'planning' conversation; ai-orchestrator drops anything offered outside one. */
   suggestedDueDateChanges: z.array(dueDateChangeSchema).max(20).optional(),
+  /** Only ever populated in a 'day-review' conversation — see journalDraftSchema's doc comment. */
+  journalDraft: journalDraftSchema.optional(),
 });
 
 /**
@@ -195,6 +220,44 @@ export const CHAT_OUTPUT_JSON_SCHEMA: Record<string, unknown> = {
         },
         required: ['todoId', 'newDueDate', 'rationale'],
       },
+    },
+    journalDraft: {
+      type: 'object',
+      description:
+        "Day Review mode only. Propose this once the conversation has covered enough of the user's day to " +
+        'summarize it — not on every turn, and never before the user has actually described what happened. This ' +
+        'is a PROPOSAL only: nothing is saved until the user reviews and confirms it in the app.',
+      properties: {
+        narrative: {
+          type: 'string',
+          description:
+            'A short first-person prose summary of the day, written the way a diary entry would read — not a ' +
+            'bullet list of todo titles. Ground it in what the user actually said in this conversation.',
+        },
+        todosToComplete: {
+          type: 'array',
+          description:
+            "Zero or more todo ids the conversation implies got done today, that aren't already marked done. " +
+            'Only reference todoId values from the todos list you were given — never invent one.',
+          items: { type: 'string' },
+        },
+        goalNotes: {
+          type: 'array',
+          description:
+            'Zero or more short progress notes for goals the conversation actually touched on — only when the ' +
+            "user said something that reflects on a specific goal's progress, never a generic status for every " +
+            'goal every time.',
+          items: {
+            type: 'object',
+            properties: {
+              goalId: { type: 'string', description: 'Must be one of the goal ids provided in the input' },
+              note: { type: 'string', description: 'One short sentence of genuine progress/status, grounded in what the user said' },
+            },
+            required: ['goalId', 'note'],
+          },
+        },
+      },
+      required: ['narrative'],
     },
   },
   required: ['reply'],

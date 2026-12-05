@@ -22,6 +22,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -43,12 +44,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cc.gilmore.todoai.model.ChatSubjectType
 import cc.gilmore.todoai.repository.AiRepository
+import cc.gilmore.todoai.repository.GoalRepository
+import cc.gilmore.todoai.repository.JournalRepository
 import cc.gilmore.todoai.repository.TodoRepository
 
 @Composable
 fun DialogScreen(
     aiRepository: AiRepository,
     todoRepository: TodoRepository,
+    goalRepository: GoalRepository,
+    journalRepository: JournalRepository,
     subjectType: ChatSubjectType,
     subjectId: String?,
     subjectLabel: String,
@@ -59,7 +64,7 @@ fun DialogScreen(
     // to another (e.g. todo A's "Ask AI" -> back -> todo B's "Ask AI")
     // gets a fresh ViewModel/conversation instead of reusing todo A's.
     val viewModel: DialogViewModel = viewModel(key = "$subjectType:$subjectId") {
-        DialogViewModel(aiRepository, todoRepository, subjectType, subjectId, subjectLabel)
+        DialogViewModel(aiRepository, todoRepository, goalRepository, journalRepository, subjectType, subjectId, subjectLabel)
     }
     val uiState by viewModel.uiState.collectAsState()
     val listState = rememberLazyListState()
@@ -122,6 +127,10 @@ fun DialogScreen(
                         message = message,
                         onOpenTodo = onOpenTodo,
                         onAcceptDueDateSuggestion = { suggestion -> viewModel.acceptDueDateSuggestion(message.id, suggestion) },
+                        onNarrativeChange = { text -> viewModel.updateJournalNarrative(message.id, text) },
+                        onToggleTodo = { todoId -> viewModel.toggleJournalDraftTodo(message.id, todoId) },
+                        onToggleGoalNote = { goalId -> viewModel.toggleJournalDraftGoalNote(message.id, goalId) },
+                        onSaveJournalEntry = { viewModel.saveJournalEntry(message.id) },
                     )
                 }
             }
@@ -134,6 +143,10 @@ private fun ChatBubble(
     message: ChatMessageUi,
     onOpenTodo: (String) -> Unit,
     onAcceptDueDateSuggestion: (DueDateSuggestionUi) -> Unit,
+    onNarrativeChange: (String) -> Unit,
+    onToggleTodo: (String) -> Unit,
+    onToggleGoalNote: (String) -> Unit,
+    onSaveJournalEntry: () -> Unit,
 ) {
     val isUser = message.role == "user"
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -181,6 +194,99 @@ private fun ChatBubble(
             ) {
                 message.dueDateSuggestions.forEach { suggestion ->
                     DueDateSuggestionCard(suggestion, onOpenTodo, onAcceptDueDateSuggestion)
+                }
+            }
+        }
+        // The Day Review's drafted narrative (see JournalDraftUi's doc
+        // comment) — only ever present for subjectType == DAY_REVIEW, and
+        // only once the AI has decided there's enough to summarize, same
+        // as the due-date suggestions above.
+        message.journalDraft?.let { draft ->
+            JournalDraftCard(
+                draft = draft,
+                onNarrativeChange = onNarrativeChange,
+                onToggleTodo = onToggleTodo,
+                onToggleGoalNote = onToggleGoalNote,
+                onSave = onSaveJournalEntry,
+            )
+        }
+    }
+}
+
+@Composable
+private fun JournalDraftCard(
+    draft: JournalDraftUi,
+    onNarrativeChange: (String) -> Unit,
+    onToggleTodo: (String) -> Unit,
+    onToggleGoalNote: (String) -> Unit,
+    onSave: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text("Today's journal entry", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+            OutlinedTextField(
+                value = draft.narrative,
+                onValueChange = onNarrativeChange,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                enabled = !draft.isSaving && !draft.isSaved,
+                minLines = 3,
+            )
+            if (draft.todos.isNotEmpty()) {
+                Text("Mark done", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
+                draft.todos.forEach { todo ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = todo.included,
+                            onCheckedChange = { onToggleTodo(todo.id) },
+                            enabled = !draft.isSaving && !draft.isSaved,
+                        )
+                        Text(todo.title, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (draft.goalNotes.isNotEmpty()) {
+                Text("Goal progress", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 12.dp))
+                draft.goalNotes.forEach { note ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = note.included,
+                            onCheckedChange = { onToggleGoalNote(note.goalId) },
+                            enabled = !draft.isSaving && !draft.isSaved,
+                        )
+                        Column {
+                            Text(note.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(note.note, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            if (draft.saveError != null) {
+                Text(
+                    draft.saveError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            Row(modifier = Modifier.padding(top = 12.dp)) {
+                if (draft.isSaved) {
+                    AssistChip(
+                        onClick = {},
+                        enabled = false,
+                        label = { Text("Saved") },
+                        leadingIcon = { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                    )
+                } else {
+                    FilledTonalButton(onClick = onSave, enabled = !draft.isSaving) {
+                        if (draft.isSaving) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp))
+                        } else {
+                            Text("Save journal entry")
+                        }
+                    }
                 }
             }
         }

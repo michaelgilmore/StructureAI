@@ -82,6 +82,32 @@ export class ApiStack extends cdk.Stack {
     });
     props.table.grantReadWriteData(routineApiFn);
 
+    // Day Review save + Insights read — see ../../lambdas/journal-api/index.ts
+    // and ../../lambdas/stats/index.ts. journalApiFn writes (it applies
+    // confirmed todo completions and goal-progress notes, so it needs
+    // read+write), statsFn only ever reads.
+    const journalApiFn = new NodejsFunction(this, 'JournalApiFn', {
+      functionName: 'todo-ai-journal-api',
+      entry: path.join(__dirname, '../../lambdas/journal-api/index.ts'),
+      runtime: lambda.Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(10),
+      environment: { TABLE_NAME: props.table.tableName },
+      bundling: { minify: true, sourceMap: true },
+    });
+    props.table.grantReadWriteData(journalApiFn);
+
+    const statsFn = new NodejsFunction(this, 'StatsFn', {
+      functionName: 'todo-ai-stats',
+      entry: path.join(__dirname, '../../lambdas/stats/index.ts'),
+      runtime: lambda.Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(10),
+      environment: { TABLE_NAME: props.table.tableName },
+      bundling: { minify: true, sourceMap: true },
+    });
+    props.table.grantReadData(statsFn);
+
     const authorizer = new HttpUserPoolAuthorizer('Authorizer', props.userPool, {
       userPoolClients: [props.userPoolClient, props.webUserPoolClient],
       identitySource: ['$request.header.Authorization'],
@@ -153,6 +179,23 @@ export class ApiStack extends cdk.Stack {
         authorizer,
       });
     }
+
+    // Day Review save — see ../../lambdas/journal-api/index.ts and
+    // ../../docs/api/README.md's "Day Review mode" subsection.
+    this.httpApi.addRoutes({
+      path: '/journal',
+      methods: [HttpMethod.POST],
+      integration: new HttpLambdaIntegration('JournalApiIntegration', journalApiFn),
+      authorizer,
+    });
+
+    // Insights — see ../../lambdas/stats/index.ts.
+    this.httpApi.addRoutes({
+      path: '/stats',
+      methods: [HttpMethod.GET],
+      integration: new HttpLambdaIntegration('StatsIntegration', statsFn),
+      authorizer,
+    });
 
     // Closes the push-notification gap flagged in android-app/README.md —
     // see ../../lambdas/device-token/README.md and notifications-stack.ts,

@@ -16,6 +16,7 @@ import {
   buildChatMessages,
   createRequestedTodos,
   filterValidDueDateChanges,
+  filterValidJournalDraft,
   finalizePlanResult,
   persistConversation,
   persistPlan,
@@ -259,15 +260,18 @@ async function generatePlan(userId: string, input: PlanRequestInput): Promise<Fi
 // ---------- chat / dialog ----------
 
 /**
- * `system`'s prompt text plus, when subjectType is 'planning', the exact
- * todo ids that text's `Context:` block offered the model — needed later
- * to gate `suggestedDueDateChanges` (see filterValidDueDateChanges)
+ * `system`'s prompt text plus, when subjectType is 'planning' or
+ * 'day-review', the exact todo/goal ids that text's `Context:` block
+ * offered the model — needed later to gate `suggestedDueDateChanges` /
+ * `journalDraft` (see filterValidDueDateChanges / filterValidJournalDraft)
  * against what was actually shown, mirroring PlanPrompt.candidateIds
  * above. Undefined for every other subjectType.
  */
 interface ChatSystemPrompt {
   system: string;
   candidateIds?: string[];
+  /** 'day-review' only — active goal ids offered, for gating journalDraft.goalNotes. */
+  candidateGoalIds?: string[];
 }
 
 async function buildChatSystemPrompt(userId: string, input: ChatRequestInput): Promise<ChatSystemPrompt> {
@@ -306,6 +310,21 @@ async function buildChatSystemPrompt(userId: string, input: ChatRequestInput): P
     'agenda for the requested period in plain conversational language and call out any suggested changes in ' +
     'words too, not only in suggestedDueDateChanges.'
   );
+  const dayReviewInstructions = input.subjectType !== 'day-review' ? '' : '\n\n' + (
+    "You are in Day Review mode, grounded in one specific calendar date — see Context below: `date`, that date's " +
+    "plan if one exists, todos due or completed on it, active routines with their current tallies, and active " +
+    "goals. Talk through what actually happened in plain conversation: ask what got done and what didn't, and " +
+    "why, rather than just reading the todo list back at the user. Once the conversation has genuinely covered " +
+    "enough of the day to summarize it — not on the very first turn, and not before the user has actually " +
+    "described their day — propose a journalDraft: a short first-person prose `narrative` of the day (written " +
+    "the way a diary entry would read, not a bullet list of todo titles), plus `todosToComplete` for any todo " +
+    "ids the conversation implies got done today that aren't already marked done, and `goalNotes` for any active " +
+    "goal the conversation specifically touched on — never a generic status for every goal every time, only when " +
+    "the user actually said something that reflects on one. Only ever reference todo/goal ids from the Context " +
+    "you were given. journalDraft is a proposal only: the user reviews, edits, and confirms it in the app before " +
+    "anything is saved, so propose one as soon as there's genuinely enough to work with rather than waiting to " +
+    "be asked — but leave it out entirely on a turn that hasn't added anything new to summarize."
+  );
   const system =
     'You are the dialog assistant for Structure, a personal todo manager. Answer the user helpfully and concisely, ' +
     "grounded in the context below. If the context doesn't cover something, say so rather than guessing.\n\n" +
@@ -316,13 +335,14 @@ async function buildChatSystemPrompt(userId: string, input: ChatRequestInput): P
     "suggestion. Don't invent a task the user didn't ask for, and leave createTodos empty when they're just " +
     'discussing or asking a question rather than asking you to add something.' +
     planningInstructions +
+    dayReviewInstructions +
     `\n\nContext:\n${context.text}`;
-  return { system, candidateIds: context.candidateIds };
+  return { system, candidateIds: context.candidateIds, candidateGoalIds: context.candidateGoalIds };
 }
 
 async function runChat(userId: string, input: ChatRequestInput): Promise<FinalizeOutcome> {
   const conversation = await loadOrCreateConversation(userId, input);
-  const { system, candidateIds } = await buildChatSystemPrompt(userId, input);
+  const { system, candidateIds, candidateGoalIds } = await buildChatSystemPrompt(userId, input);
 
   const history = conversation.messages.slice(-MAX_HISTORY_MESSAGES).map((m) => ({
     role: m.role,
@@ -339,9 +359,10 @@ async function runChat(userId: string, input: ChatRequestInput): Promise<Finaliz
     maxTokens: 1000,
   });
 
-  const { reply, createTodos, suggestedDueDateChanges } = validateChatReply(raw);
+  const { reply, createTodos, suggestedDueDateChanges, journalDraft: rawJournalDraft } = validateChatReply(raw);
   const created = await createRequestedTodos(userId, createTodos);
   const validChanges = filterValidDueDateChanges(candidateIds, suggestedDueDateChanges);
+  const journalDraft = filterValidJournalDraft(candidateIds, candidateGoalIds, rawJournalDraft);
   const messages = buildChatMessages(conversation.messages, input.message, reply, 'cloud');
   const outcome = await persistConversation(userId, conversation.id, conversation.subjectType, conversation.subjectId, messages);
   // Cloud mode is synchronous, so this response is the one place the app
@@ -351,6 +372,7 @@ async function runChat(userId: string, input: ChatRequestInput): Promise<Finaliz
   const extra: Record<string, unknown> = {};
   if (created.length) extra.createdTodos = created;
   if (validChanges.length) extra.suggestedDueDateChanges = validChanges;
+  if (journalDraft) extra.journalDraft = journalDraft;
   return Object.keys(extra).length ? { ...outcome, body: { ...outcome.body, ...extra } } : outcome;
 }
 
@@ -367,10 +389,11 @@ async function loadOrCreateConversation(
   return { id: randomUUID(), subjectType: input.subjectType, subjectId: input.subjectId, messages: [] };
 }
 
-/** What buildSubjectContext hands back — see ChatSystemPrompt's doc comment on why `candidateIds` rides along. */
+/** What buildSubjectContext hands back — see ChatSystemPrompt's doc comment on why `candidateIds`/`candidateGoalIds` ride along. */
 interface SubjectContext {
   text: string;
   candidateIds?: string[];
+  candidateGoalIds?: string[];
 }
 
 /** Builds a short text block describing whatever this conversation is grounded in — see ChatSubjectType in shared/types.ts. */
@@ -489,6 +512,67 @@ async function buildSubjectContext(userId: string, input: ChatRequestInput): Pro
           routines: compactRoutines,
         }),
         candidateIds,
+      };
+    }
+    case 'day-review': {
+      // subjectId is a plain YYYY-MM-DD date — see chatRequestSchema's doc
+      // comment in shared/ai-schema.ts and docs/api/README.md.
+      if (!input.subjectId) throw new AiRequestError('subjectId (a YYYY-MM-DD date) is required when subjectType is "day-review"', 400);
+      const date = input.subjectId;
+      const today = new Date().toISOString().slice(0, 10);
+
+      const planResult = await ddb.send(new GetCommand({ TableName: TABLE_NAME, Key: { PK: userKey(userId), SK: `PLAN#day#${date}` } }));
+      const plan = planResult.Item as PlanRecord | undefined;
+
+      // Due on this date, OR completed on this date — carried-forward work
+      // (due earlier, finished today) shouldn't disappear from the review
+      // just because its due date wasn't today. See docs/architecture.md §12.2.
+      const allTodos = await queryTodos(userId);
+      const relevant = allTodos.filter((t) => t.dueDate === date || (!!t.completedAt && t.completedAt.slice(0, 10) === date));
+      const candidateIds = relevant.map((t) => t.id);
+      const compactTodos = relevant.map((t) => ({
+        id: t.id,
+        title: t.title,
+        status: t.status,
+        priority: t.priority,
+        dueDate: t.dueDate ?? null,
+        completedAt: t.completedAt ?? null,
+        project: t.project ?? undefined,
+      }));
+
+      const allGoals = await queryGoals(userId);
+      const activeGoals = allGoals.filter((g) => g.status === 'active');
+      const candidateGoalIds = activeGoals.map((g) => g.id);
+      const compactGoals = activeGoals.map((g) => ({
+        id: g.id,
+        title: g.title,
+        notes: g.notes ? truncate(g.notes, 300) : undefined,
+      }));
+
+      // Same routineProgress/periodStartFor helpers the 'planning' case
+      // above uses — current-period tally only, not a history (a day
+      // review only needs "how's this routine doing right now", same as
+      // 'planning'; the trailing history is Insights' job, §12.4).
+      const allRoutines = await queryRoutines(userId);
+      const activeRoutines = allRoutines.filter((r) => r.status === 'active');
+      const compactRoutines = activeRoutines.map((r) => ({
+        id: r.id,
+        title: r.title,
+        targetCount: r.targetCount,
+        period: r.period,
+        doneCount: routineProgress(r, allTodos, today),
+      }));
+
+      return {
+        text: JSON.stringify({
+          date,
+          plan: plan ? { summary: plan.summary, itemCount: plan.items.length } : null,
+          todos: compactTodos,
+          goals: compactGoals,
+          routines: compactRoutines,
+        }),
+        candidateIds,
+        candidateGoalIds,
       };
     }
   }

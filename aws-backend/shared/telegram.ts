@@ -83,7 +83,14 @@ export function buildFrames(
   reqId: string | undefined,
   payload: unknown,
 ): TelegramFrame[] {
-  const json = JSON.stringify(payload);
+  // JSON.stringify returns the actual value undefined (not the string
+  // "undefined") for undefined/a function/a symbol — every other falsy
+  // payload (null, 0, false, '') already stringifies to a real string. The
+  // `?? ''` covers that one gap so `.length` below never throws; an empty
+  // `json` falls through the loop untouched and hits the pieces.push('')
+  // fallback on the next line, same as any other empty-after-stringify
+  // payload would.
+  const json = JSON.stringify(payload) ?? '';
   const pieces: string[] = [];
   for (let i = 0; i < json.length; i += FRAME_CHUNK_SIZE) pieces.push(json.slice(i, i + FRAME_CHUNK_SIZE));
   if (pieces.length === 0) pieces.push(''); // an empty/falsy payload still needs exactly one (empty) chunk to reassemble correctly

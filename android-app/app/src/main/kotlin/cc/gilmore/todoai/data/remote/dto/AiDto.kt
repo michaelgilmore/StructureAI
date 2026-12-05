@@ -107,6 +107,30 @@ data class PlanResultDto(
 )
 
 /**
+ * Decoded from [ChatSendResultDto.journalDraft] — the model's drafted
+ * evening narrative for a Day Review, only ever populated for
+ * subjectType == "day-review" (see aws-backend/shared/ai-schema.ts's
+ * journalDraftSchema doc comment). A PROPOSAL only, same spirit as
+ * [DueDateChangeSuggestionDto]: nothing is saved until the person reviews
+ * (and can edit) it in DialogScreen and taps to confirm, which calls
+ * [cc.gilmore.todoai.repository.JournalRepository.saveEntry] — `POST
+ * /journal` — rather than this draft being persisted directly.
+ */
+@Serializable
+data class JournalGoalNoteDto(
+    val goalId: String,
+    val note: String,
+)
+
+@Serializable
+data class JournalDraftDto(
+    val narrative: String,
+    /** Todo ids the model believes were completed today, pending the person's confirmation/edits. */
+    val todosToComplete: List<String> = emptyList(),
+    val goalNotes: List<JournalGoalNoteDto> = emptyList(),
+)
+
+/**
  * Decoded from [AiRequestResponseDto.result] when kind == "chat" on the
  * synchronous POST path — the condensed shape, not the full Conversation
  * record GET returns (see [ConversationResultDto]).
@@ -131,6 +155,8 @@ data class ChatSendResultDto(
     val createdTodos: List<TodoDto> = emptyList(),
     /** See [DueDateChangeSuggestionDto]'s doc comment. Only ever populated for subjectType == "planning". */
     val suggestedDueDateChanges: List<DueDateChangeSuggestionDto> = emptyList(),
+    /** See [JournalDraftDto]'s doc comment. Only ever populated for subjectType == "day-review". */
+    val journalDraft: JournalDraftDto? = null,
 )
 
 @Serializable

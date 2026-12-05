@@ -12,7 +12,9 @@ import cc.gilmore.todoai.data.remote.NetworkModule
 import cc.gilmore.todoai.repository.AiRepository
 import cc.gilmore.todoai.repository.AuthRepository
 import cc.gilmore.todoai.repository.GoalRepository
+import cc.gilmore.todoai.repository.JournalRepository
 import cc.gilmore.todoai.repository.RoutineRepository
+import cc.gilmore.todoai.repository.StatsRepository
 import cc.gilmore.todoai.repository.TodoRepository
 import cc.gilmore.todoai.sync.SyncScheduler
 
@@ -94,6 +96,17 @@ class AppContainer(context: Context) {
     // write path yet, so every request still ends up built with CLOUD.
     val aiModeStore = step("AiModeStore") { AiModeStore(appContext) }
     val aiRepository = step("AiRepository") { AiRepository(aiApiService, aiModeStore) }
+
+    // Day Review save + Insights — see JournalRepository's/StatsRepository's
+    // doc comments on why these are a separate Retrofit service/repository
+    // pair each, same "no local cache, live data" reasoning as aiRepository
+    // above rather than a Room-backed pair like goalRepository/
+    // routineRepository.
+    private val journalApiService = step("NetworkModule.buildJournalApiService") { NetworkModule.buildJournalApiService(authRepository) }
+    val journalRepository = step("JournalRepository") { JournalRepository(journalApiService) }
+
+    private val statsApiService = step("NetworkModule.buildStatsApiService") { NetworkModule.buildStatsApiService(authRepository) }
+    val statsRepository = step("StatsRepository") { StatsRepository(statsApiService) }
 
     // Backs SettingsScreen's "Listen for a new todo when I open the app"
     // switch and PodScreen's cold-start auto-listen check — see

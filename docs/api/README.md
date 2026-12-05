@@ -26,6 +26,16 @@ until the spec exists:
   the app). Implemented — see
   `../../aws-backend/lambdas/telegram-webhook/README.md` and the contract
   below.
+- `POST /journal` — save/update a day's `JournalEntry` from a Day Review
+  conversation; also confirms todo completions and goal-progress notes in
+  the same call. Written — see `../architecture.md` §12 and
+  `../../aws-backend/lambdas/journal-api/index.ts` — not yet deployed or
+  verified by an actual build (same caveat as everything else in this
+  session; see `../../aws-backend/README.md`'s "About verification").
+- `GET /stats` — routine adherence, goal timelines, and journaling
+  consistency. Written — see `../architecture.md` §12.4 and
+  `../../aws-backend/lambdas/stats/index.ts` — same not-yet-deployed
+  caveat as `/journal` above.
 
 ## `POST /ai/request`
 
@@ -162,6 +172,36 @@ the same integrity guard `kind: "plan"` already applies to its own
   as `createdTodos`'s Home-mode note above), so a Home-mode "planning" reply
   is plain conversation only, no suggestions attached.
 
+### Day Review mode
+
+Written — see `../../aws-backend/lambdas/ai-orchestrator/index.ts`'s
+`'day-review'` branch of `buildSubjectContext`/`buildChatSystemPrompt`.
+
+`subjectType: "day-review"` is a conversation grounded in one calendar
+date (`subjectId`, `YYYY-MM-DD`, defaults to today) — that date's Plan if
+one exists, todos due or completed that day, routine tallies, and active
+goals. See `../architecture.md` §12 for the full design.
+
+Once a reply has enough to summarize, it may carry `journalDraft` —
+exactly the same proposal-only trust level `suggestedDueDateChanges`
+already has above, nothing written until the user confirms it via the new
+`POST /journal` (below):
+
+```jsonc
+{
+  "reqId": "...", "status": "done", "kind": "chat",
+  "result": {
+    "conversationId": "...", "subjectType": "day-review", "subjectId": "2026-12-04",
+    "reply": "...",
+    "journalDraft": {
+      "narrative": "...",
+      "todosToComplete": ["..."],
+      "goalNotes": [{ "goalId": "...", "note": "..." }]
+    }
+  }
+}
+```
+
 ## `GET /ai/request/{reqId}`
 
 ```jsonc
@@ -216,3 +256,67 @@ intentionally ignores (a message from an unexpected sender, an update with
 no text) — Telegram retries delivery on anything else, so a genuine
 processing failure responds `500` on purpose, to get that retry. A request
 missing or failing the secret-token check gets `401`.
+
+## `POST /journal`
+
+Written — see `../../aws-backend/lambdas/journal-api/index.ts`.
+Cognito-authenticated, same pattern as `/todos`. Saves (or overwrites) one
+calendar date's journal entry, and applies whatever the user left
+confirmed from that date's `journalDraft`:
+
+```jsonc
+{
+  "date": "2026-12-04",
+  "narrative": "...",
+  "conversationId": "...",                                       // optional
+  "confirmedTodoIds": ["..."],                                   // optional
+  "confirmedGoalNotes": [{ "goalId": "...", "note": "..." }]     // optional
+}
+```
+
+```jsonc
+// response
+{
+  "journalEntry": { "id": "2026-12-04", "date": "2026-12-04", "narrative": "...", "stats": { "todosPlanned": 4, "todosCompleted": 3, "todosCarriedOver": 1 }, /* ... */ },
+  "completedTodos": [ /* full TodoItem(s) for whichever confirmedTodoIds actually got marked done */ ]
+}
+```
+
+Completing a todo this way applies the same completing-now logic
+`lambdas/todo-api/index.ts`'s `updateTodo` uses when a todo transitions to
+`"done"` (server-stamped `completedAt`, recurrence materializes its next
+occurrence) — extracted to `shared/todo-complete.ts` so this lambda can
+reuse it without `todo-api/index.ts` itself being touched, rather than a
+separate write rule. A `confirmedTodoIds`/`confirmedGoalNotes` entry
+referencing something missing or already done/deleted is silently
+skipped, not rejected. One entry per date (`SK: JOURNAL#{date}`) — saving
+again for a date you've already reviewed overwrites that day's entry
+rather than creating a duplicate.
+
+## `GET /stats`
+
+Written — see `../../aws-backend/lambdas/stats/index.ts`.
+
+Cognito-authenticated, no body. Computed fresh on every call — see
+`../architecture.md` §12.4's design note on why this isn't precomputed or
+cached.
+
+```jsonc
+{
+  "routines": [
+    {
+      "routineId": "...", "title": "...", "targetCount": 3, "period": "week",
+      "currentPeriod": { "doneCount": 2, "periodStart": "2026-12-01" },
+      "history": [{ "periodStart": "...", "doneCount": 3 } /* last 8 periods */]
+    }
+  ],
+  "goals": [
+    { "goalId": "...", "title": "...", "notes": [{ "date": "...", "note": "..." }] }
+  ],
+  "journaling": {
+    "totalEntries": 42, "last7Days": 5, "last30Days": 22,
+    "currentStreak": 5, "longestStreak": 19,
+    "weeklyWordCounts": [{ "weekStart": "...", "avgWords": 210 }]
+  }
+}
+```

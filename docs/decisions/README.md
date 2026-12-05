@@ -15,3 +15,5 @@ an old one when a decision changes — number sequentially.
 | [0002](0002-cloud-first-source-of-truth.md) | AWS is the source of truth for todos, not the phone |
 | [0003](0003-telegram-bot-to-bot-bridge.md) | Reach home Ollama via two Telegram bots, not a VPN or tunnel |
 | [0004](0004-recurrence-and-reminders-in-v1.md) | Recurring todos and due-date reminders ship in v1 |
+| [0005](0005-day-review-reuses-chat-not-a-new-ai-kind.md) | Day Review reuses `chat`, not a new `AiRequestKind` |
+| [0006](0006-goal-progress-is-a-logged-timeline-not-a-counter.md) | Goal progress is a logged timeline, not a counter |

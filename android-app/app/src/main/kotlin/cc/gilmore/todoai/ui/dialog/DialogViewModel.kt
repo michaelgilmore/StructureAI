@@ -2,8 +2,11 @@ package cc.gilmore.todoai.ui.dialog
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cc.gilmore.todoai.data.remote.dto.ConfirmedGoalNoteRequest
 import cc.gilmore.todoai.model.ChatSubjectType
 import cc.gilmore.todoai.repository.AiRepository
+import cc.gilmore.todoai.repository.GoalRepository
+import cc.gilmore.todoai.repository.JournalRepository
 import cc.gilmore.todoai.repository.TodoRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,18 +37,49 @@ data class DueDateSuggestionUi(
     val isApplied: Boolean = false,
 )
 
+/** One todo in a [JournalDraftUi] the person can uncheck before saving. [included] starts true — the model's own proposal — and only ever changes via [DialogViewModel.toggleJournalDraftTodo]. */
+data class JournalDraftTodoUi(val id: String, val title: String, val included: Boolean = true)
+
+/** One goal-progress note in a [JournalDraftUi] the person can uncheck before saving — see [JournalDraftTodoUi]'s doc comment, same shape. */
+data class JournalDraftGoalNoteUi(val goalId: String, val title: String, val note: String, val included: Boolean = true)
+
+/**
+ * The evening Day Review's drafted narrative — decoded from
+ * [cc.gilmore.todoai.data.remote.dto.ChatSendResultDto.journalDraft],
+ * which is itself only a PROPOSAL (see that DTO's doc comment). Nothing
+ * is saved until the person edits [narrative] as they like, unchecks
+ * whichever [todos]/[goalNotes] entries they don't want, and taps Save —
+ * [DialogViewModel.saveJournalEntry] is what actually calls `POST
+ * /journal` at that point. [isSaving]/[isSaved]/[saveError] mirror
+ * [DialogUiState.isSending]'s role for the ordinary send path, just
+ * scoped to this one message's draft instead of the whole screen, since
+ * nothing stops the person from still chatting while a save is in
+ * flight.
+ */
+data class JournalDraftUi(
+    val narrative: String,
+    val todos: List<JournalDraftTodoUi> = emptyList(),
+    val goalNotes: List<JournalDraftGoalNoteUi> = emptyList(),
+    val isSaving: Boolean = false,
+    val isSaved: Boolean = false,
+    val saveError: String? = null,
+)
+
 data class ChatMessageUi(
     val role: String,
     val text: String,
     val isError: Boolean = false,
     val createdTodos: List<CreatedTodoUi> = emptyList(),
     val dueDateSuggestions: List<DueDateSuggestionUi> = emptyList(),
+    /** See [JournalDraftUi]'s doc comment. Only ever populated for subjectType == DAY_REVIEW. */
+    val journalDraft: JournalDraftUi? = null,
     /**
      * Stable identity independent of [text]/[role] — needed so
      * [DialogViewModel.acceptDueDateSuggestion] can find and update the
      * one message a suggestion came from (marking just that suggestion
      * applied) without relying on list position, which shifts as new
-     * messages are appended.
+     * messages are appended. [saveJournalEntry] reuses the same id to
+     * find a message's [journalDraft] for the same reason.
      */
     val id: String = UUID.randomUUID().toString(),
 )
@@ -72,6 +106,8 @@ data class DialogUiState(
 class DialogViewModel(
     private val aiRepository: AiRepository,
     private val todoRepository: TodoRepository,
+    private val goalRepository: GoalRepository,
+    private val journalRepository: JournalRepository,
     subjectType: ChatSubjectType,
     subjectId: String?,
     subjectLabel: String,
@@ -135,6 +171,24 @@ class DialogViewModel(
                             rationale = change.rationale,
                         )
                     }
+                    // Same "resolve locally so the UI can show a title
+                    // without a second round trip" idea as the due-date
+                    // suggestions above, now for a Day Review draft's
+                    // proposed todo completions and goal notes (see
+                    // JournalDraftUi's doc comment). mapNotNull drops an
+                    // id/goalId that isn't in Room — there's nothing
+                    // useful to show or confirm for either.
+                    val journalDraftUi = result.journalDraft?.let { draft ->
+                        val draftTodos = draft.todosToComplete.mapNotNull { todoId ->
+                            val todo = todoRepository.getTodo(todoId) ?: return@mapNotNull null
+                            JournalDraftTodoUi(id = todoId, title = todo.title)
+                        }
+                        val draftGoalNotes = draft.goalNotes.mapNotNull { note ->
+                            val goal = goalRepository.getGoal(note.goalId) ?: return@mapNotNull null
+                            JournalDraftGoalNoteUi(goalId = note.goalId, title = goal.title, note = note.note)
+                        }
+                        JournalDraftUi(narrative = draft.narrative, todos = draftTodos, goalNotes = draftGoalNotes)
+                    }
                     _uiState.update {
                         it.copy(
                             isSending = false,
@@ -144,6 +198,7 @@ class DialogViewModel(
                                 text = result.reply,
                                 createdTodos = result.createdTodos.map { todo -> CreatedTodoUi(todo.id, todo.title) },
                                 dueDateSuggestions = suggestions,
+                                journalDraft = journalDraftUi,
                             ),
                         )
                     }
@@ -197,6 +252,73 @@ class DialogViewModel(
                     },
                 )
             }
+        }
+    }
+
+    /** Edits [JournalDraftUi.narrative] in place — the person can rewrite any part of the draft before saving. */
+    fun updateJournalNarrative(messageId: String, narrative: String) {
+        updateJournalDraft(messageId) { it.copy(narrative = narrative) }
+    }
+
+    /** Checks/unchecks one proposed todo completion in a Day Review draft — see [JournalDraftTodoUi]'s doc comment. */
+    fun toggleJournalDraftTodo(messageId: String, todoId: String) {
+        updateJournalDraft(messageId) { draft ->
+            draft.copy(todos = draft.todos.map { if (it.id == todoId) it.copy(included = !it.included) else it })
+        }
+    }
+
+    /** Checks/unchecks one proposed goal-progress note in a Day Review draft — see [JournalDraftGoalNoteUi]'s doc comment. */
+    fun toggleJournalDraftGoalNote(messageId: String, goalId: String) {
+        updateJournalDraft(messageId) { draft ->
+            draft.copy(goalNotes = draft.goalNotes.map { if (it.goalId == goalId) it.copy(included = !it.included) else it })
+        }
+    }
+
+    private fun updateJournalDraft(messageId: String, transform: (JournalDraftUi) -> JournalDraftUi) {
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map { message ->
+                    val draft = message.journalDraft
+                    if (message.id != messageId || draft == null) message else message.copy(journalDraft = transform(draft))
+                },
+            )
+        }
+    }
+
+    /**
+     * Confirms a Day Review draft — POSTs exactly what the person left
+     * checked/edited to `POST /journal` (see JournalRepository.saveEntry's
+     * doc comment), then folds any server-completed todos straight into
+     * Room the same way [send] already does for AI-created todos (see
+     * [TodoRepository.upsertFromServer]'s doc comment). [DialogUiState.subjectId]
+     * is the date being reviewed — see ChatSubjectType.DAY_REVIEW's doc
+     * comment on why that's always what subjectId holds for this subject
+     * type.
+     */
+    fun saveJournalEntry(messageId: String) {
+        val state = _uiState.value
+        val draft = state.messages.firstOrNull { it.id == messageId }?.journalDraft ?: return
+        if (draft.isSaving || draft.isSaved) return
+        val date = state.subjectId ?: return
+
+        updateJournalDraft(messageId) { it.copy(isSaving = true, saveError = null) }
+
+        viewModelScope.launch {
+            journalRepository.saveEntry(
+                date = date,
+                narrative = draft.narrative,
+                conversationId = state.conversationId,
+                confirmedTodoIds = draft.todos.filter { it.included }.map { it.id },
+                confirmedGoalNotes = draft.goalNotes.filter { it.included }
+                    .map { ConfirmedGoalNoteRequest(goalId = it.goalId, note = it.note) },
+            )
+                .onSuccess { response ->
+                    response.completedTodos.forEach { todoRepository.upsertFromServer(it) }
+                    updateJournalDraft(messageId) { it.copy(isSaving = false, isSaved = true) }
+                }
+                .onFailure { e ->
+                    updateJournalDraft(messageId) { it.copy(isSaving = false, saveError = e.message ?: "Couldn't save — try again") }
+                }
         }
     }
 }

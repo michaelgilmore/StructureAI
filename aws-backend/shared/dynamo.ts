@@ -67,3 +67,15 @@ export function homeStatusKey(userId: string): { PK: string; SK: 'HOME#status' }
 export function chunkBufferKey(userId: string, type: string, reqId: string | undefined): { PK: string; SK: string } {
   return { PK: userKey(userId), SK: `CHUNKBUF#${type}#${reqId ?? '_'}` };
 }
+
+// --- Phase 5 (Journal & Insights) — see shared/types.ts and docs/architecture.md §12 ---
+
+/** One row per calendar date — see JournalEntryItem's doc comment on why SK is keyed on `date` rather than a random id. */
+export function journalKey(userId: string, date: string): { PK: string; SK: string } {
+  return { PK: userKey(userId), SK: `JOURNAL#${date}` };
+}
+
+/** One row per (goal, date) — see GoalProgressNoteItem's doc comment. */
+export function goalProgressKey(userId: string, goalId: string, date: string): { PK: string; SK: string } {
+  return { PK: userKey(userId), SK: `GOALNOTE#${goalId}#${date}` };
+}

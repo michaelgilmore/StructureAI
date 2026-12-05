@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import { ddb, TABLE_NAME, convoKey, planKey } from './dynamo';
-import { chatToolOutputSchema, planToolOutputSchema, type AiCreateTodoInput, type DueDateChangeSuggestion } from './ai-schema';
+import {
+  chatToolOutputSchema,
+  planToolOutputSchema,
+  type AiCreateTodoInput,
+  type DueDateChangeSuggestion,
+  type JournalDraftSuggestion,
+} from './ai-schema';
 import { buildTodoItem } from './todo-item';
 import type { AiMode, ChatSubjectType, ConversationMessage, ConversationRecord, PlanRecord, PlanScope } from './types';
 
@@ -85,14 +91,18 @@ export async function persistPlan(record: PlanRecord): Promise<void> {
  * them straight to [createRequestedTodos]/[filterValidDueDateChanges]
  * without re-parsing `raw` themselves.
  */
-export function validateChatReply(
-  raw: unknown,
-): { reply: string; createTodos: AiCreateTodoInput[]; suggestedDueDateChanges: DueDateChangeSuggestion[] } {
+export function validateChatReply(raw: unknown): {
+  reply: string;
+  createTodos: AiCreateTodoInput[];
+  suggestedDueDateChanges: DueDateChangeSuggestion[];
+  journalDraft?: JournalDraftSuggestion;
+} {
   const parsed = chatToolOutputSchema.parse(raw);
   return {
     reply: parsed.reply,
     createTodos: parsed.createTodos ?? [],
     suggestedDueDateChanges: parsed.suggestedDueDateChanges ?? [],
+    journalDraft: parsed.journalDraft,
   };
 }
 
@@ -121,6 +131,38 @@ export function filterValidDueDateChanges(
     });
   }
   return valid;
+}
+
+/**
+ * Drops `todosToComplete` ids and `goalNotes[].goalId` values referencing
+ * anything outside this turn's candidate set — the same integrity guard
+ * filterValidDueDateChanges applies above, for the same reason (a
+ * forced-tool-choice response reliably returns *valid JSON*, never a
+ * guarantee every id inside it was one the model was actually shown).
+ * `candidateIds`/`goalIds` are undefined outside a 'day-review' conversation
+ * (see ai-orchestrator/index.ts's buildSubjectContext) — no candidate set
+ * means nothing here was ever groundable, so everything is dropped rather
+ * than trusted. Narrative text itself is never filtered — there's nothing
+ * to validate it against, and it's shown to the user to edit/reject before
+ * anything is saved regardless.
+ */
+export function filterValidJournalDraft(
+  candidateTodoIds: readonly string[] | undefined,
+  candidateGoalIds: readonly string[] | undefined,
+  draft: JournalDraftSuggestion | undefined,
+): JournalDraftSuggestion | undefined {
+  if (!draft) return undefined;
+  const todoIdSet = new Set(candidateTodoIds ?? []);
+  const goalIdSet = new Set(candidateGoalIds ?? []);
+
+  const todosToComplete = (draft.todosToComplete ?? []).filter((id) => todoIdSet.has(id));
+  const goalNotes = (draft.goalNotes ?? []).filter((n) => goalIdSet.has(n.goalId));
+
+  if (todosToComplete.length < (draft.todosToComplete ?? []).length || goalNotes.length < (draft.goalNotes ?? []).length) {
+    console.warn('ai-finalize: dropped journalDraft entries referencing unknown todo/goal ids');
+  }
+
+  return { narrative: draft.narrative, todosToComplete, goalNotes };
 }
 
 /**
