@@ -43,6 +43,17 @@ describe('createTodoSchema', () => {
     const tags = Array.from({ length: 21 }, (_, i) => `tag-${i}`);
     expect(() => createTodoSchema.parse({ title: 'x', tags })).toThrow();
   });
+
+  // Regression test: the web app's "clear this field" convention sends
+  // null (not just omitting the key — see TodoDetailPage.tsx's
+  // `notes.trim() || null`), same as it already does for dueDate/project/
+  // reminderAt/recurrenceRule. notes used to be `.optional()` only, which
+  // accepts a missing key or a string but rejects an explicit null,
+  // breaking "save with empty Notes" until `.nullable()` was added here.
+  it('accepts a null notes field', () => {
+    const parsed = createTodoSchema.parse({ title: 'x', notes: null });
+    expect(parsed.notes).toBeNull();
+  });
 });
 
 describe('updateTodoSchema', () => {

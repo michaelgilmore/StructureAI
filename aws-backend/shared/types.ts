@@ -12,7 +12,7 @@ export interface Todo {
   id: string;
   userId: string;
   title: string;
-  notes?: string;
+  notes?: string | null;
   status: TodoStatus;
   priority: TodoPriority;
   /** Calendar date, YYYY-MM-DD. No time zone — see architecture.md if that changes. */
@@ -81,7 +81,7 @@ export interface Goal {
   id: string;
   userId: string;
   title: string;
-  notes?: string;
+  notes?: string | null;
   /** Calendar date, YYYY-MM-DD — an optional target/deadline. Same no-timezone convention as Todo.dueDate. */
   targetDate?: string | null;
   status: GoalStatus;
@@ -117,7 +117,7 @@ export interface Routine {
   id: string;
   userId: string;
   title: string;
-  notes?: string;
+  notes?: string | null;
   /** How many times per [period] this routine is meant to happen, e.g. targetCount=3, period='week' for "3x a week". */
   targetCount: number;
   period: RoutinePeriod;

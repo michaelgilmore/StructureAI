@@ -27,7 +27,7 @@ export function buildTodoItem(
     id: todoId,
     userId,
     title: input.title,
-    notes: input.notes,
+    notes: input.notes ?? null,
     status,
     priority: input.priority ?? 'medium',
     dueDate: input.dueDate ?? null,

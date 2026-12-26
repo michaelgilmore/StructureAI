@@ -21,7 +21,7 @@ export function buildGoalItem(
     id: goalId,
     userId,
     title: input.title,
-    notes: input.notes,
+    notes: input.notes ?? null,
     targetDate: input.targetDate ?? null,
     status: input.status ?? 'active',
     createdAt: createdAt ?? now,

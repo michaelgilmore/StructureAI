@@ -17,7 +17,7 @@ export function buildRoutineItem(
     id: routineId,
     userId,
     title: input.title,
-    notes: input.notes,
+    notes: input.notes ?? null,
     targetCount: input.targetCount,
     period: input.period,
     status: input.status ?? 'active',

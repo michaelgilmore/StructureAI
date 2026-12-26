@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const createRoutineSchema = z.object({
   title: z.string().trim().min(1).max(200),
-  notes: z.string().max(2000).optional(),
+  notes: z.string().max(2000).nullable().optional(),
   targetCount: z.number().int().min(1).max(365),
   period: z.enum(['day', 'week', 'month']),
 });
