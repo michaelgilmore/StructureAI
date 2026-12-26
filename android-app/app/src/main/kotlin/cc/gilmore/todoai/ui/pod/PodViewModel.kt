@@ -34,6 +34,15 @@ import java.time.LocalDate
  * underlying Flow just because the clock ticked). A pull-to-refresh
  * (`refresh()`, same as TodoListViewModel's) or any local edit re-triggers
  * it, so this is a minor rough edge, not a full-on inconsistency.
+ *
+ * Each section's own `sortIndex` (if any row in it has one) wins over the
+ * date-based ordering below — see TodoEntity.sortIndex's doc comment. A
+ * row with no `sortIndex` yet (`null`) always sorts after every row that
+ * has one, and ties among `null` rows fall back to this screen's original
+ * date-based ordering, so a section nobody has ever manually reordered
+ * looks exactly like it did before this feature existed, and a freshly
+ * added todo lands at the end of an already-reordered section rather than
+ * jumping into the middle of it.
  */
 class PodViewModel(
     private val repository: TodoRepository,
@@ -47,10 +56,19 @@ class PodViewModel(
             val open = all.filter { it.status == TodoStatus.OPEN }
             val overdue = open
                 .filter { todo -> DateUtils.parseDueDate(todo.dueDate)?.isBefore(today) == true }
-                .sortedWith(compareBy<TodoEntity> { DateUtils.parseDueDate(it.dueDate) }.thenByDescending { it.createdAt })
+                .sortedWith(
+                    compareBy<TodoEntity> { it.sortIndex == null }
+                        .thenBy { it.sortIndex }
+                        .thenBy { DateUtils.parseDueDate(it.dueDate) }
+                        .thenByDescending { it.createdAt },
+                )
             val dueToday = open
                 .filter { todo -> DateUtils.parseDueDate(todo.dueDate) == today }
-                .sortedByDescending { it.createdAt }
+                .sortedWith(
+                    compareBy<TodoEntity> { it.sortIndex == null }
+                        .thenBy { it.sortIndex }
+                        .thenByDescending { it.createdAt },
+                )
             PodUiState(overdue = overdue, dueToday = dueToday)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PodUiState())
@@ -85,6 +103,37 @@ class PodViewModel(
 
     fun deleteTodo(id: String) {
         viewModelScope.launch { repository.deleteTodo(id) }
+    }
+
+    /** PodScreen's up/down arrows on each Overdue-section tile — see [move]'s doc comment. */
+    fun moveOverdueUp(id: String) = move(uiState.value.overdue, id, delta = -1)
+    fun moveOverdueDown(id: String) = move(uiState.value.overdue, id, delta = +1)
+
+    /** PodScreen's up/down arrows on each Due-today-section tile — see [move]'s doc comment. */
+    fun moveDueTodayUp(id: String) = move(uiState.value.dueToday, id, delta = -1)
+    fun moveDueTodayDown(id: String) = move(uiState.value.dueToday, id, delta = +1)
+
+    /**
+     * Swaps [id] with its neighbor [delta] positions away within
+     * [section] (the currently-displayed Overdue or Due-today list, taken
+     * from the latest emitted [uiState] rather than re-queried, so this
+     * always acts on exactly what the user is looking at right now), then
+     * hands the *entire* reordered section to
+     * [TodoRepository.reorderToday] — see that function's doc comment for
+     * why it takes the whole section rather than just the two moved ids.
+     * A no-op if [id] is already at the edge in that direction (there's
+     * nothing to swap with) — PodScreen also disables the arrow in that
+     * case so this is a defensive second check, not the only one.
+     */
+    private fun move(section: List<TodoEntity>, id: String, delta: Int) {
+        val index = section.indexOfFirst { it.id == id }
+        if (index == -1) return
+        val targetIndex = index + delta
+        if (targetIndex < 0 || targetIndex >= section.size) return
+        val reordered = section.toMutableList()
+        val moved = reordered.removeAt(index)
+        reordered.add(targetIndex, moved)
+        viewModelScope.launch { repository.reorderToday(reordered.map { it.id }) }
     }
 
     /**

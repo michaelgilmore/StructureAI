@@ -43,6 +43,14 @@ data class TodoEntity(
     // aws-backend/shared/types.ts's doc comment on Todo.routineId. Null
     // for an ordinary todo.
     val routineId: String?,
+    // Manual drag-to-reorder position within the Today screen's
+    // Overdue/Due-today sections — see aws-backend/shared/todo-schema.ts's
+    // doc comment on this same field. Null means "no manual position yet",
+    // in which case PodViewModel falls back to its existing date-based
+    // ordering, same as before this field existed (AppDatabase's
+    // MIGRATION_4_5 backfills the column as NULL for every existing row).
+    // Not used anywhere outside the Today screen.
+    val sortIndex: Double?,
     val syncState: SyncState,
 )
 

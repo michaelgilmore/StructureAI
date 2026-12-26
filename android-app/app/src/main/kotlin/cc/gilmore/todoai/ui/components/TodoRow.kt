@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -37,6 +40,14 @@ import cc.gilmore.todoai.util.DateUtils
  * show it) — PodScreen passes true, since knowing a tile's priority at a
  * glance is more useful on a dense Overdue/Due-today view than on the full
  * list, where tapping in for detail is already the norm.
+ *
+ * [onMoveUp]/[onMoveDown] default to null, which also hides the up/down
+ * arrow column entirely — TodoListScreen never passes these (its list
+ * isn't manually reorderable). PodScreen passes both, one of them null
+ * exactly when that tile is at the top/bottom of its section (there's
+ * nothing to swap with), which disables just that one arrow without
+ * hiding the whole column — see PodViewModel.move's doc comment for how
+ * the reorder itself is computed.
  */
 @Composable
 fun TodoRow(
@@ -45,6 +56,8 @@ fun TodoRow(
     onDelete: () -> Unit,
     onClick: () -> Unit,
     showPriority: Boolean = false,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
 ) {
     val isDone = todo.status == TodoStatus.DONE
     Card(
@@ -89,6 +102,16 @@ fun TodoRow(
                             contentDescription = "Not yet synced",
                             modifier = Modifier.padding(top = 2.dp),
                         )
+                    }
+                }
+            }
+            if (onMoveUp != null || onMoveDown != null) {
+                Column {
+                    IconButton(onClick = { onMoveUp?.invoke() }, enabled = onMoveUp != null, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Move up")
+                    }
+                    IconButton(onClick = { onMoveDown?.invoke() }, enabled = onMoveDown != null, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Move down")
                     }
                 }
             }

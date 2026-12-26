@@ -24,6 +24,7 @@ fun TodoDto.toEntity(syncState: SyncState = SyncState.SYNCED): TodoEntity = Todo
     updatedAt = updatedAt,
     completedAt = completedAt,
     routineId = routineId,
+    sortIndex = sortIndex,
     syncState = syncState,
 )
 
@@ -39,7 +40,15 @@ fun TodoEntity.toCreateRequest(): CreateTodoRequest = CreateTodoRequest(
     routineId = routineId,
 )
 
-/** Full-replace PATCH, not a partial diff — simpler to reason about for a single-device v1, at the cost of a wasted no-op field or two on the wire. */
+/**
+ * Full-replace PATCH, not a partial diff — simpler to reason about for a
+ * single-device v1, at the cost of a wasted no-op field or two on the
+ * wire. This is also exactly why [TodoRepository.reorderToday] doesn't
+ * need its own special-cased PATCH path: it just writes the entity's
+ * [TodoEntity.sortIndex] in Room like any other field, and whichever edit
+ * reaches the server next (the reorder's own sync, or any later unrelated
+ * edit) carries the current value along here.
+ */
 fun TodoEntity.toUpdateRequest(): UpdateTodoRequest = UpdateTodoRequest(
     title = title,
     notes = notes,
@@ -51,4 +60,5 @@ fun TodoEntity.toUpdateRequest(): UpdateTodoRequest = UpdateTodoRequest(
     project = project,
     tags = tags,
     routineId = routineId,
+    sortIndex = sortIndex,
 )

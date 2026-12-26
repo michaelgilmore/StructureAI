@@ -50,6 +50,14 @@ export interface Todo {
    * reason.
    */
   completedAt?: string | null;
+  /**
+   * Manual drag-to-reorder position within the Today screen's
+   * Overdue/Due-today sections (see shared/todo-schema.ts's doc comment
+   * on this same field) — null/absent until the user first reorders that
+   * section on either client. Not used anywhere outside the Today screen
+   * (the main Todos list stays date/creation-order).
+   */
+  sortIndex?: number | null;
 }
 
 /** The DynamoDB item shape for a Todo — the domain type plus table keys. */

@@ -17,6 +17,13 @@ export const createTodoSchema = z.object({
   // doc comment on Todo.routineId. Not settable via the AI's createTodos
   // tool (ai-finalize.ts never passes it through), only this direct path.
   routineId: z.string().nullable().optional(),
+  // Manual drag-to-reorder position within the Today screen's Overdue/Due
+  // today sections (see web-app's TodayPage.tsx and android-app's
+  // PodScreen.kt) — null/absent means "no manual position yet", in which
+  // case both clients fall back to their existing date-based ordering.
+  // Never set on create; only ever written via PATCH, one section's worth
+  // of todos at a time, as consecutive integers starting at 0.
+  sortIndex: z.number().nullable().optional(),
 });
 
 export const updateTodoSchema = createTodoSchema.partial().extend({

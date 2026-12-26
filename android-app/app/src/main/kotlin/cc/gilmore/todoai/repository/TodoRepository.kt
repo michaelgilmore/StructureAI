@@ -94,6 +94,11 @@ class TodoRepository(
             // comment on completedAt.
             completedAt = null,
             routineId = routineId,
+            // A brand-new todo is always unordered — it lands at the end
+            // of whatever date-based ordering the Today screen already
+            // falls back to, until the user manually reorders that
+            // section (see PodViewModel's doc comment on its comparator).
+            sortIndex = null,
             syncState = SyncState.PENDING_CREATE,
         )
         dao.upsert(entity)
@@ -167,6 +172,37 @@ class TodoRepository(
             return
         }
         dao.update(existing.copy(syncState = SyncState.PENDING_DELETE))
+        syncScheduler.syncSoon()
+    }
+
+    /**
+     * Assigns a fresh, consecutive [TodoEntity.sortIndex] (0, 1, 2, …) to
+     * every id in [orderedIds], in that order — called by PodViewModel
+     * with the *entire* current Overdue or Due-today section after a drag
+     * (web's equivalent) or an up/down move (this app's), not just the one
+     * or two rows that actually moved. That's simpler to reason about than
+     * computing a minimal diff, and cheap: a Today section is a handful of
+     * rows, not thousands.
+     *
+     * No special PATCH path needed here — see TodoEntity.toUpdateRequest's
+     * doc comment — this just writes sortIndex into Room like any other
+     * field, marks the row PENDING_UPDATE (unless it's still an unsynced
+     * PENDING_CREATE, which doesn't need one), and lets the normal sync
+     * pass push it.
+     */
+    suspend fun reorderToday(orderedIds: List<String>) {
+        val now = java.time.Instant.now().toString()
+        orderedIds.forEachIndexed { index, id ->
+            val existing = dao.getById(id) ?: return@forEachIndexed
+            if (existing.sortIndex == index.toDouble()) return@forEachIndexed
+            dao.update(
+                existing.copy(
+                    sortIndex = index.toDouble(),
+                    updatedAt = now,
+                    syncState = if (existing.syncState == SyncState.PENDING_CREATE) SyncState.PENDING_CREATE else SyncState.PENDING_UPDATE,
+                ),
+            )
+        }
         syncScheduler.syncSoon()
     }
 

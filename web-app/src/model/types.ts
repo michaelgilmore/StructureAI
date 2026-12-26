@@ -25,6 +25,14 @@ export interface Todo {
   updatedAt: string;
   completedAt?: string | null;
   routineId?: string | null;
+  /**
+   * Manual drag-to-reorder position within the Today screen's
+   * Overdue/Due-today sections — see TodayPage.tsx's sort comparator and
+   * aws-backend/shared/todo-schema.ts's doc comment on this same field.
+   * Null/absent until the user first reorders that section on either
+   * client. Not used anywhere outside the Today screen.
+   */
+  sortIndex?: number | null;
 }
 
 export interface TodoListResponse {
@@ -58,6 +66,7 @@ export interface UpdateTodoRequest {
   project?: string | null;
   tags?: string[];
   routineId?: string | null;
+  sortIndex?: number | null;
 }
 
 export interface Goal {

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.NightsStay
@@ -169,13 +169,15 @@ fun PodScreen(
                     item(key = "overdue-header") {
                         SectionHeader("Overdue (${uiState.overdue.size})", isError = true)
                     }
-                    items(uiState.overdue, key = { it.id }) { todo ->
+                    itemsIndexed(uiState.overdue, key = { _, todo -> todo.id }) { index, todo ->
                         TodoRow(
                             todo = todo,
                             onToggleComplete = { viewModel.completeTodo(todo.id) },
                             onDelete = { viewModel.deleteTodo(todo.id) },
                             onClick = { onOpenTodo(todo.id) },
                             showPriority = true,
+                            onMoveUp = if (index > 0) ({ viewModel.moveOverdueUp(todo.id) }) else null,
+                            onMoveDown = if (index < uiState.overdue.lastIndex) ({ viewModel.moveOverdueDown(todo.id) }) else null,
                         )
                     }
                 }
@@ -183,13 +185,15 @@ fun PodScreen(
                     item(key = "today-header") {
                         SectionHeader("Due today (${uiState.dueToday.size})")
                     }
-                    items(uiState.dueToday, key = { it.id }) { todo ->
+                    itemsIndexed(uiState.dueToday, key = { _, todo -> todo.id }) { index, todo ->
                         TodoRow(
                             todo = todo,
                             onToggleComplete = { viewModel.completeTodo(todo.id) },
                             onDelete = { viewModel.deleteTodo(todo.id) },
                             onClick = { onOpenTodo(todo.id) },
                             showPriority = true,
+                            onMoveUp = if (index > 0) ({ viewModel.moveDueTodayUp(todo.id) }) else null,
+                            onMoveDown = if (index < uiState.dueToday.lastIndex) ({ viewModel.moveDueTodayDown(todo.id) }) else null,
                         )
                     }
                 }

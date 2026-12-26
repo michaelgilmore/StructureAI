@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TodoEntity::class, GoalEntity::class, RoutineEntity::class], version = 4, exportSchema = true)
+@Database(entities = [TodoEntity::class, GoalEntity::class, RoutineEntity::class], version = 5, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
@@ -26,7 +26,7 @@ abstract class AppDatabase : RoomDatabase() {
                     Log.d(TAG, "building Room database…")
                     try {
                         Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "todo-ai.db")
-                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                             .build()
                             .also {
                                 instance = it
@@ -85,6 +85,23 @@ abstract class AppDatabase : RoomDatabase() {
                         "`targetCount` INTEGER NOT NULL, `period` TEXT NOT NULL, `status` TEXT NOT NULL, " +
                         "`createdAt` TEXT NOT NULL, `updatedAt` TEXT NOT NULL, `syncState` TEXT NOT NULL, PRIMARY KEY(`id`))"
                 )
+            }
+        }
+
+        /**
+         * Adds the Today-screen manual-reorder column — see
+         * TodoEntity.sortIndex's and PodViewModel's doc comments, and
+         * aws-backend/shared/todo-schema.ts's. REAL (nullable), not
+         * INTEGER, since TodoEntity.sortIndex is a Kotlin Double — Room
+         * maps Double to SQLite's REAL affinity, same as it would if this
+         * had been in the entity from the start. Existing rows get
+         * sortIndex = NULL ("no manual position yet, use the existing
+         * date-based order"), same additive-only convention as every
+         * migration above.
+         */
+        val MIGRATION_4_5 = object : androidx.room.migration.Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN sortIndex REAL")
             }
         }
     }

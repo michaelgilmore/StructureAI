@@ -131,6 +131,7 @@ function toInput(item: TodoItem): CreateTodoInput {
     tags: item.tags,
     source: item.source,
     routineId: item.routineId,
+    sortIndex: item.sortIndex,
   };
 }
 

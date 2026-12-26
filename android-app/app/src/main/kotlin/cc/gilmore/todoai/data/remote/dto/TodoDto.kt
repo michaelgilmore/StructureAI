@@ -33,6 +33,11 @@ data class TodoDto(
     // shared/types.ts's doc comment on Todo.routineId. Defaulted for the
     // same "older backend" reason as completedAt above.
     val routineId: String? = null,
+    // Manual drag-to-reorder position within the Today screen's
+    // Overdue/Due-today sections — see shared/todo-schema.ts's doc
+    // comment on this same field. Defaulted for the same "older backend"
+    // reason as completedAt/routineId above.
+    val sortIndex: Double? = null,
 )
 
 @Serializable
@@ -56,9 +61,10 @@ data class UpdateTodoResponse(
     val updatedAt: String,
     val completedAt: String? = null,
     val routineId: String? = null,
+    val sortIndex: Double? = null,
     val nextOccurrence: TodoDto? = null,
 ) {
-    fun asTodoDto() = TodoDto(id, title, notes, status, priority, dueDate, reminderAt, recurrenceRule, project, tags, source, createdAt, updatedAt, completedAt, routineId)
+    fun asTodoDto() = TodoDto(id, title, notes, status, priority, dueDate, reminderAt, recurrenceRule, project, tags, source, createdAt, updatedAt, completedAt, routineId, sortIndex)
 }
 
 /** Request body for POST /todos — matches createTodoSchema on the backend. Omitted fields are left out of the JSON, not sent as null, via NetworkModule's `explicitNulls = false`. */
@@ -88,6 +94,7 @@ data class UpdateTodoRequest(
     val project: String? = null,
     val tags: List<String>? = null,
     val routineId: String? = null,
+    val sortIndex: Double? = null,
 )
 
 @Serializable

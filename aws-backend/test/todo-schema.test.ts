@@ -68,4 +68,15 @@ describe('updateTodoSchema', () => {
   it('rejects an invalid status', () => {
     expect(() => updateTodoSchema.parse({ status: 'archivedd' })).toThrow();
   });
+
+  // Regression test for the Today-screen reorder feature: a drag-and-drop
+  // reorder patches every todo in the affected section with its new
+  // integer position, including 0 — a naive `.optional()` number schema
+  // would still accept 0 fine (unlike notes' null-vs-missing issue above),
+  // but this pins down that both the value and a null "clear it" are
+  // accepted, since sortIndex is nullable like the other optional fields.
+  it('accepts a sortIndex patch, including 0 and null', () => {
+    expect(updateTodoSchema.parse({ sortIndex: 0 })).toEqual({ sortIndex: 0 });
+    expect(updateTodoSchema.parse({ sortIndex: null })).toEqual({ sortIndex: null });
+  });
 });
