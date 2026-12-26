@@ -175,6 +175,7 @@ fun PodScreen(
                             onToggleComplete = { viewModel.completeTodo(todo.id) },
                             onDelete = { viewModel.deleteTodo(todo.id) },
                             onClick = { onOpenTodo(todo.id) },
+                            showPriority = true,
                         )
                     }
                 }
@@ -188,6 +189,7 @@ fun PodScreen(
                             onToggleComplete = { viewModel.completeTodo(todo.id) },
                             onDelete = { viewModel.deleteTodo(todo.id) },
                             onClick = { onOpenTodo(todo.id) },
+                            showPriority = true,
                         )
                     }
                 }

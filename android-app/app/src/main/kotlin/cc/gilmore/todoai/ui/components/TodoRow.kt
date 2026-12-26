@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import cc.gilmore.todoai.data.local.SyncState
 import cc.gilmore.todoai.data.local.TodoEntity
+import cc.gilmore.todoai.model.Priority
 import cc.gilmore.todoai.model.TodoStatus
 import cc.gilmore.todoai.util.DateUtils
 
@@ -31,9 +32,20 @@ import cc.gilmore.todoai.util.DateUtils
  * pulled out here so `ui/pod/PodScreen.kt` (the Plan Of the Day screen)
  * can render the exact same row for its overdue/due-today lists instead of
  * a second, drifting copy.
+ *
+ * [showPriority] defaults to false (TodoListScreen's plain list doesn't
+ * show it) — PodScreen passes true, since knowing a tile's priority at a
+ * glance is more useful on a dense Overdue/Due-today view than on the full
+ * list, where tapping in for detail is already the norm.
  */
 @Composable
-fun TodoRow(todo: TodoEntity, onToggleComplete: () -> Unit, onDelete: () -> Unit, onClick: () -> Unit) {
+fun TodoRow(
+    todo: TodoEntity,
+    onToggleComplete: () -> Unit,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+    showPriority: Boolean = false,
+) {
     val isDone = todo.status == TodoStatus.DONE
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -51,6 +63,21 @@ fun TodoRow(todo: TodoEntity, onToggleComplete: () -> Unit, onDelete: () -> Unit
                     textDecoration = if (isDone) TextDecoration.LineThrough else null,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (showPriority) {
+                        Text(
+                            todo.priority.wireValue.replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodySmall,
+                            // High stands out the same way the Overdue
+                            // section header already does (both "needs
+                            // attention" signals); Low recedes a bit so the
+                            // common Medium case stays visually neutral.
+                            color = when (todo.priority) {
+                                Priority.HIGH -> MaterialTheme.colorScheme.error
+                                Priority.MEDIUM -> MaterialTheme.colorScheme.onSurface
+                                Priority.LOW -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
                     if (isDone && todo.completedAt != null) {
                         Text(DateUtils.displayCompletedAt(todo.completedAt), style = MaterialTheme.typography.bodySmall)
                     } else if (todo.dueDate != null) {

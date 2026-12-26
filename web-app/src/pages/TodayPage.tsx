@@ -61,6 +61,7 @@ export default function TodayPage() {
                     onToggleComplete={() => completeTodo(todo.id)}
                     onDelete={() => deleteTodo(todo.id)}
                     onClick={() => navigate(`/todos/${todo.id}`)}
+                    showPriority
                   />
                 ))}
               </>
@@ -75,6 +76,7 @@ export default function TodayPage() {
                     onToggleComplete={() => completeTodo(todo.id)}
                     onDelete={() => deleteTodo(todo.id)}
                     onClick={() => navigate(`/todos/${todo.id}`)}
+                    showPriority
                   />
                 ))}
               </>
