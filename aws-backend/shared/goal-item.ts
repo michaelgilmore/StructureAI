@@ -23,6 +23,8 @@ export function buildGoalItem(
     title: input.title,
     notes: input.notes ?? null,
     targetDate: input.targetDate ?? null,
+    tag: input.tag ?? null,
+    progress: input.progress ?? 0,
     status: input.status ?? 'active',
     createdAt: createdAt ?? now,
     updatedAt: now,

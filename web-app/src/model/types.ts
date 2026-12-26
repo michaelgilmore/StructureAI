@@ -77,6 +77,10 @@ export interface Goal {
   status: GoalStatus;
   createdAt: string;
   updatedAt: string;
+  /** Free-text label shown as a badge on the goal's tile, e.g. "2027 Resolution" — also the Goals screen's filter dimension. Null/absent means untagged. */
+  tag?: string | null;
+  /** Manually set on the goal's edit dialog, 0-100 — there's no todo/subtask link to derive this from (unlike Routine's doneCount), so it's just whatever the user last set it to. Always present (defaults to 0 on create). */
+  progress: number;
 }
 
 export interface GoalListResponse {
@@ -87,12 +91,16 @@ export interface CreateGoalRequest {
   title: string;
   notes?: string | null;
   targetDate?: string | null;
+  tag?: string | null;
+  progress?: number;
 }
 
 export interface UpdateGoalRequest {
   title?: string;
   notes?: string | null;
   targetDate?: string | null;
+  tag?: string | null;
+  progress?: number;
   status?: GoalStatus;
 }
 

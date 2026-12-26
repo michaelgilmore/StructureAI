@@ -92,6 +92,10 @@ export interface Goal {
   notes?: string | null;
   /** Calendar date, YYYY-MM-DD — an optional target/deadline. Same no-timezone convention as Todo.dueDate. */
   targetDate?: string | null;
+  /** Free-text label shown on the tile and used as the Goals screen's filter dimension, e.g. "2027 Resolution" — see shared/goal-schema.ts's doc comment. Null/absent means untagged. */
+  tag?: string | null;
+  /** Manually set, 0-100 — see shared/goal-schema.ts's doc comment on why this isn't derived the way Routine.doneCount is. Always present (defaults to 0). */
+  progress: number;
   status: GoalStatus;
   createdAt: string;
   updatedAt: string;

@@ -106,6 +106,8 @@ function toInput(item: GoalItem): CreateGoalInput {
     title: item.title,
     notes: item.notes,
     targetDate: item.targetDate,
+    tag: item.tag,
+    progress: item.progress,
   };
 }
 
