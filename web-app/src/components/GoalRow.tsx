@@ -35,6 +35,7 @@ export default function GoalRow({
           <button
             className="icon-button"
             aria-label={isArchived ? 'Unarchive' : 'Archive'}
+            title={isArchived ? 'Unarchive' : 'Archive'}
             onClick={(e) => {
               e.stopPropagation();
               onToggleArchived();
@@ -45,6 +46,7 @@ export default function GoalRow({
           <button
             className="icon-button"
             aria-label="Delete"
+            title="Delete"
             onClick={(e) => {
               e.stopPropagation();
               onDelete();

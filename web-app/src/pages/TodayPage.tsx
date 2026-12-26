@@ -99,6 +99,7 @@ export default function TodayPage() {
         <span
           className="icon-button"
           aria-label="Drag to reorder"
+          title="Drag to reorder"
           draggable
           onDragStart={() => setDraggingId(todo.id)}
           onDragEnd={() => setDraggingId(null)}
@@ -125,10 +126,10 @@ export default function TodayPage() {
         title="Today"
         actions={
           <>
-            <button className="icon-button" onClick={() => refresh()} aria-label="Refresh">
+            <button className="icon-button" onClick={() => refresh()} aria-label="Refresh" title="Refresh">
               {isRefreshing ? '…' : '⟳'}
             </button>
-            <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings">
+            <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
               ⚙
             </button>
           </>

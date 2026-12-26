@@ -9,7 +9,7 @@ export default function PlannerPage() {
       <Header
         title="Plan"
         actions={
-          <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings">
+          <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
             ⚙
           </button>
         }

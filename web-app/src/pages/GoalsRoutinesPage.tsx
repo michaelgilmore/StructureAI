@@ -59,13 +59,18 @@ export default function GoalsRoutinesPage() {
         title="Goals & Routines"
         actions={
           <>
-            <button className="icon-button" onClick={() => setShowArchived((v) => !v)} aria-label="Toggle archived">
+            <button className="icon-button" onClick={() => setShowArchived((v) => !v)} aria-label="Toggle archived" title="Toggle archived">
               {showArchived ? '🙈' : '👁'}
             </button>
-            <button className="icon-button" onClick={() => (tab === 'goals' ? refreshGoals() : refreshRoutines())} aria-label="Refresh">
+            <button
+              className="icon-button"
+              onClick={() => (tab === 'goals' ? refreshGoals() : refreshRoutines())}
+              aria-label="Refresh"
+              title="Refresh"
+            >
               ⟳
             </button>
-            <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings">
+            <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
               ⚙
             </button>
           </>

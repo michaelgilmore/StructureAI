@@ -45,6 +45,7 @@ export default function RoutineRow({
           <button
             className="icon-button"
             aria-label="Create task"
+            title="Create task"
             onClick={(e) => {
               e.stopPropagation();
               onCreateTask();
@@ -55,6 +56,7 @@ export default function RoutineRow({
           <button
             className="icon-button"
             aria-label={isArchived ? 'Unarchive' : 'Archive'}
+            title={isArchived ? 'Unarchive' : 'Archive'}
             onClick={(e) => {
               e.stopPropagation();
               onToggleArchived();
@@ -65,6 +67,7 @@ export default function RoutineRow({
           <button
             className="icon-button"
             aria-label="Delete"
+            title="Delete"
             onClick={(e) => {
               e.stopPropagation();
               onDelete();

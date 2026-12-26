@@ -89,6 +89,7 @@ export default function TodoDetailPage() {
               <button
                 className="icon-button"
                 aria-label="Ask AI about this"
+                title="Ask AI about this"
                 onClick={() => navigate(`/dialog?subjectType=todo&subjectId=${todoId}&subjectLabel=${encodeURIComponent(title)}`)}
               >
                 💬

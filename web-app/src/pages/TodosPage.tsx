@@ -113,22 +113,27 @@ export default function TodosPage() {
         title="Structure"
         actions={
           <>
-            <button className="icon-button" onClick={() => navigate('/dialog')} aria-label="Ask AI">
+            <button className="icon-button" onClick={() => navigate('/dialog')} aria-label="Ask AI" title="Ask AI">
               💬
             </button>
-            <button className="icon-button" onClick={() => setShowCompleted((v) => !v)} aria-label="Toggle completed todos">
+            <button
+              className="icon-button"
+              onClick={() => setShowCompleted((v) => !v)}
+              aria-label="Toggle completed todos"
+              title="Toggle completed todos"
+            >
               {showCompleted ? '🙈' : '👁'}
             </button>
-            <button className="icon-button" onClick={() => navigate('/report')} aria-label="Completed todos report">
+            <button className="icon-button" onClick={() => navigate('/report')} aria-label="Completed todos report" title="Completed todos report">
               📄
             </button>
-            <button className="icon-button" onClick={() => refresh()} aria-label="Refresh">
+            <button className="icon-button" onClick={() => refresh()} aria-label="Refresh" title="Refresh">
               {isRefreshing ? '…' : '⟳'}
             </button>
-            <button className="icon-button" onClick={signOut} aria-label="Sign out">
+            <button className="icon-button" onClick={signOut} aria-label="Sign out" title="Sign out">
               ⎋
             </button>
-            <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings">
+            <button className="icon-button" onClick={() => navigate('/settings')} aria-label="Settings" title="Settings">
               ⚙
             </button>
           </>

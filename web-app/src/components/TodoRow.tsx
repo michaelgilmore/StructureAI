@@ -59,6 +59,7 @@ export default function TodoRow({
       <button
         className="icon-button"
         aria-label="Delete"
+        title="Delete"
         onClick={(e) => {
           e.stopPropagation();
           onDelete();

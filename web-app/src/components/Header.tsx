@@ -4,7 +4,7 @@ export default function Header({ title, actions, onBack }: { title: string; acti
   return (
     <div className="topbar">
       {onBack && (
-        <button className="icon-button" onClick={onBack} aria-label="Back">
+        <button className="icon-button" onClick={onBack} aria-label="Back" title="Back">
           ←
         </button>
       )}
