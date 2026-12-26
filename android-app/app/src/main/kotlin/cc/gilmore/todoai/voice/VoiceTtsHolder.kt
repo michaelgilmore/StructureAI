@@ -45,12 +45,28 @@ class VoiceTtsHolder(context: Context) {
 
     init {
         val created = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                Log.d(TAG, "TextToSpeech ready")
-                ready.complete(true)
-            } else {
-                Log.w(TAG, "TextToSpeech init failed (status=$status) — voice prompt will be skipped")
-                engine?.shutdown()
+            // This callback fires asynchronously, on the main thread, well
+            // after the constructor below has already returned — nothing
+            // here runs inside TodoAiApplication.onCreate()'s try/catch, so
+            // an uncaught throw here crashes the whole app (the global
+            // handler in TodoAiApplication just logs it, then lets it
+            // proceed to the system "app has stopped" dialog) at whatever
+            // moment TTS binding happens to finish, which in practice lines
+            // up with right around when the post-splash screen is showing.
+            // Caught broadly and degraded to "not ready" instead, same as
+            // every other failure mode this class already handles.
+            try {
+                if (status == TextToSpeech.SUCCESS) {
+                    Log.d(TAG, "TextToSpeech ready")
+                    ready.complete(true)
+                } else {
+                    Log.w(TAG, "TextToSpeech init failed (status=$status) — voice prompt will be skipped")
+                    engine?.shutdown()
+                    engine = null
+                    ready.complete(false)
+                }
+            } catch (e: Throwable) {
+                Log.e(TAG, "TextToSpeech onInit callback threw — voice prompt will be skipped", e)
                 engine = null
                 ready.complete(false)
             }

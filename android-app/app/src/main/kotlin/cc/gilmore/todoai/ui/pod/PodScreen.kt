@@ -32,17 +32,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import cc.gilmore.todoai.TodoAiApplication
 import cc.gilmore.todoai.connectivity.ConnectivityObserver
 import cc.gilmore.todoai.data.local.VoiceLaunchPreferenceStore
 import cc.gilmore.todoai.repository.AiRepository
 import cc.gilmore.todoai.repository.TodoRepository
 import cc.gilmore.todoai.ui.components.TodoRow
 import cc.gilmore.todoai.ui.components.VoiceInputButton
-import cc.gilmore.todoai.ui.components.rememberVoiceCommandLauncher
 import kotlinx.coroutines.launch
 
 /**
@@ -54,22 +51,16 @@ import kotlinx.coroutines.launch
  * not the AI-generated agenda `PlannerScreen` builds — this is a plain
  * mechanical due-date filter, no model call involved.
  *
- * Also owns the cold-start "auto-listen" check (SettingsScreen's "Listen
- * for what to do when I open the app" switch) — this is the start
- * destination (see NavGraph's `startDestination = Routes.POD`), so it's
- * the one screen that's guaranteed to compose on every real app launch.
- * "Cold start," specifically, NOT just "this screen entered composition":
- * navigating here from another tab re-enters composition the same way a
- * fresh launch does, and so does resuming an already-running process after
- * "Ok Google, launch Structure" brings its existing task back to the
- * foreground (Android doesn't recreate the process for that). Neither of
- * those should re-pop the mic dialog. `TodoAiApplication.hasAutoListenedThisLaunch`
- * is what actually distinguishes them — a plain flag on the Application
- * singleton, set once and never reset until the process itself restarts,
- * which is the only time "cold start" is really true.
+ * Used to also own the cold-start "auto-listen" check (SettingsScreen's
+ * "Listen for what to do when I open the app" switch, which would fire
+ * right here since this is the start destination — see NavGraph's
+ * `startDestination = Routes.POD`), currently disabled — see the
+ * LaunchedEffect below and NavGraph.kt's matching change for why
+ * (a launch-time crash was showing up right around when the related
+ * "Use voice this launch?" prompt appeared).
  *
- * The mic FAB and the auto-listen effect both drive the same voice-first
- * session (`ui/components/VoiceInputButton.kt`'s `rememberVoiceCommandLauncher`)
+ * The mic FAB still drives the same voice-first session
+ * (`ui/components/VoiceInputButton.kt`'s `rememberVoiceCommandLauncher`)
  * — "What would you like to do?", not just "add a todo" — see
  * android-app/README.md's "Voice-first" section.
  */
@@ -90,42 +81,31 @@ fun PodScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val application = LocalContext.current.applicationContext as TodoAiApplication
 
-    val startVoiceSession = rememberVoiceCommandLauncher(
-        todoRepository = repository,
-        aiRepository = aiRepository,
-        onStartPlanning = onStartPlanning,
-        onSpoken = { text -> scope.launch { snackbarHostState.showSnackbar(text) } },
-        onUnavailable = {
-            scope.launch { snackbarHostState.showSnackbar("Voice input isn't available on this device") }
-        },
-    )
-
-    // Logged at every step (not just failures) so a logcat capture tagged
-    // "TodoAi.PodScreen" tells you exactly which of the three gates stopped
-    // it: already consumed this process (expected on anything that isn't a
-    // genuine cold start — see this screen's doc comment), the Settings
-    // switch is off (its default), or it actually fired.
+    // Cold-start auto-listen is temporarily disabled — see NavGraph.kt's
+    // matching change (which also stopped showing the "Use voice this
+    // launch?" prompt this depended on) for why: a launch-time crash was
+    // showing up right around when that prompt appeared, and rather than
+    // ship a guess as the fix, the whole automatic startup path is off for
+    // now. The Settings "Listen for a new todo when I open the app" switch
+    // still exists and is still readable via `viewModel.shouldAutoListenOnLaunch()`
+    // — it's just not acted on here anymore — and the mic FAB below is
+    // completely unaffected (manual, not "at startup"; it builds its own
+    // separate `rememberVoiceCommandLauncher` inside `VoiceInputButton`).
+    // This used to also build a top-level `startVoiceSession` from
+    // `rememberVoiceCommandLauncher(todoRepository = repository, aiRepository
+    // = aiRepository, onStartPlanning = onStartPlanning, onSpoken = { text ->
+    // scope.launch { snackbarHostState.showSnackbar(text) } }, onUnavailable
+    // = { scope.launch { snackbarHostState.showSnackbar("Voice input isn't
+    // available on this device") } })` purely to call from the effect below
+    // — removed along with the effect's body since an unused one just adds
+    // a second, dead `ActivityResultLauncher` registration. Restore both
+    // together (checking `application.hasAutoListenedThisLaunch` /
+    // `application.voiceLaunchPromptDecision ?: viewModel.shouldAutoListenOnLaunch()`
+    // and calling `startVoiceSession()`) once a real logcat confirms the
+    // actual cause and a real fix lands.
     LaunchedEffect(Unit) {
-        if (application.hasAutoListenedThisLaunch) {
-            Log.d(TAG, "auto-listen: already consumed this process — not a cold start, skipping")
-            return@LaunchedEffect
-        }
-        // The post-splash "use voice this launch?" prompt (see
-        // ui/voiceprompt/VoiceLaunchPromptDialog.kt and NavGraph.kt) has
-        // already resolved this decision before this screen could even
-        // compose — NavGraph.kt gates everything else in the main app on
-        // it. The `?:` fallback is defensive only (that gate always runs
-        // on a real cold start); it never writes the decision back to
-        // VoiceLaunchPreferenceStore either way.
-        val enabled = application.voiceLaunchPromptDecision ?: viewModel.shouldAutoListenOnLaunch()
-        Log.d(TAG, "auto-listen: enabled=$enabled")
-        if (enabled) {
-            application.hasAutoListenedThisLaunch = true
-            Log.d(TAG, "auto-listen: triggering startVoiceSession()")
-            startVoiceSession()
-        }
+        Log.d(TAG, "auto-listen: disabled for now, skipping")
     }
 
     Scaffold(

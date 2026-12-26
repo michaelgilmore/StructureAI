@@ -32,7 +32,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import cc.gilmore.todoai.AppContainer
-import cc.gilmore.todoai.TodoAiApplication
 import cc.gilmore.todoai.model.ChatSubjectType
 import cc.gilmore.todoai.ui.dialog.DialogScreen
 import cc.gilmore.todoai.ui.goals.GoalsAndRoutinesScreen
@@ -45,7 +44,6 @@ import cc.gilmore.todoai.ui.report.ReportScreen
 import cc.gilmore.todoai.ui.settings.SettingsScreen
 import cc.gilmore.todoai.ui.splash.SplashScreen
 import cc.gilmore.todoai.ui.tododetail.TodoDetailScreen
-import cc.gilmore.todoai.ui.voiceprompt.VoiceLaunchPromptDialog
 import cc.gilmore.todoai.ui.todolist.TodoListScreen
 import cc.gilmore.todoai.util.DateUtils
 import java.net.URLDecoder
@@ -138,34 +136,22 @@ fun TodoAiNavGraph(container: AppContainer, initialTodoIdFromNotification: Strin
         return
     }
 
-    // "Use voice this launch?" — asked exactly once per process, right
-    // after the splash screen and before anything else in the main app
-    // composes (even the sign-in check below), per the user's own framing
-    // ("right after the splash screen"). `voicePromptDecision` is seeded
-    // from the Application-scoped field so a decision already made before
-    // an Activity recreation (e.g. a rotation) isn't asked again — see
-    // TodoAiApplication.voiceLaunchPromptDecision's doc comment. Answering
-    // either way, or letting the dialog's countdown lapse, never touches
-    // VoiceLaunchPreferenceStore — see VoiceLaunchPromptDialog's doc
-    // comment.
-    val application = LocalContext.current.applicationContext as TodoAiApplication
-    var voicePromptDecision by remember { mutableStateOf(application.voiceLaunchPromptDecision) }
-    if (voicePromptDecision == null) {
-        // A plain loading spinner behind the dialog — same treatment as
-        // the `isSignedIn == null` case below — rather than an empty
-        // window showing through the dialog's scrim.
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-        VoiceLaunchPromptDialog(
-            voiceLaunchPreferenceStore = container.voiceLaunchPreferenceStore,
-            onDecision = { decision ->
-                application.voiceLaunchPromptDecision = decision
-                voicePromptDecision = decision
-            },
-        )
-        return
-    }
+    // "Use voice this launch?" (VoiceLaunchPromptDialog) and PodScreen's
+    // cold-start auto-listen effect that follows it are both disabled for
+    // now — a launch-time crash was showing up right as this prompt
+    // appeared (most likely an uncaught exception from VoiceTtsHolder's
+    // async TextToSpeech init callback racing the splash screen's 5
+    // seconds; see that class's now-hardened try/catch). Rather than ship
+    // a guess as the actual fix, this turns the automatic startup path off
+    // entirely per the fallback asked for — the Settings "Listen for a new
+    // todo when I open the app" switch and the mic FAB both still work
+    // normally, since neither goes through this gate; only the unasked-for
+    // launch-time prompt/auto-listen is skipped (see PodScreen.kt's
+    // matching change). This whole block is a minimal, easy-to-spot diff
+    // to revert once a real logcat confirms (or rules out) the actual
+    // cause — the removed code read `LocalContext.current.applicationContext
+    // as TodoAiApplication` and showed VoiceLaunchPromptDialog, seeding/
+    // writing `TodoAiApplication.voiceLaunchPromptDecision`.
 
     when (isSignedIn) {
         null -> {
