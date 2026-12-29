@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Routine, RoutinePeriod } from '../model/types';
 import { periodLabel } from '../util/routineProgress';
+import { displayTimeOfDay } from '../util/dateUtils';
 import Modal from './Modal';
 
 const PERIODS: RoutinePeriod[] = ['day', 'week', 'month'];
@@ -25,7 +26,7 @@ export default function RoutineRow({
   onToggleArchived: () => void;
   onDelete: () => void;
   onCreateTask: () => void;
-  onSave: (title: string, notes: string | null, targetCount: number, period: RoutinePeriod) => void;
+  onSave: (title: string, notes: string | null, targetCount: number, period: RoutinePeriod, timeOfDay: string | null) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const isArchived = routine.status === 'archived';
@@ -41,6 +42,7 @@ export default function RoutineRow({
             <div className="row-sub">
               {doneCount} of {routine.targetCount} {periodLabel(routine.period)}
             </div>
+            {routine.period === 'day' && routine.timeOfDay && <div className="row-sub">At {displayTimeOfDay(routine.timeOfDay)}</div>}
           </div>
           <button
             className="icon-button"
@@ -86,9 +88,10 @@ export default function RoutineRow({
           initialNotes={routine.notes ?? ''}
           initialTargetCount={routine.targetCount}
           initialPeriod={routine.period}
+          initialTimeOfDay={routine.timeOfDay ?? ''}
           onDismiss={() => setEditing(false)}
-          onSave={(title, notes, targetCount, period) => {
-            onSave(title, notes, targetCount, period);
+          onSave={(title, notes, targetCount, period, timeOfDay) => {
+            onSave(title, notes, targetCount, period, timeOfDay);
             setEditing(false);
           }}
         />
@@ -102,6 +105,7 @@ export function RoutineEditDialog({
   initialNotes,
   initialTargetCount,
   initialPeriod,
+  initialTimeOfDay = '',
   onDismiss,
   onSave,
 }: {
@@ -109,14 +113,25 @@ export function RoutineEditDialog({
   initialNotes: string;
   initialTargetCount: number;
   initialPeriod: RoutinePeriod;
+  initialTimeOfDay?: string;
   onDismiss: () => void;
-  onSave: (title: string, notes: string | null, targetCount: number, period: RoutinePeriod) => void;
+  onSave: (title: string, notes: string | null, targetCount: number, period: RoutinePeriod, timeOfDay: string | null) => void;
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [notes, setNotes] = useState(initialNotes);
   const [targetCountText, setTargetCountText] = useState(String(initialTargetCount));
   const [period, setPeriod] = useState<RoutinePeriod>(initialPeriod);
+  const [timeOfDay, setTimeOfDay] = useState(initialTimeOfDay);
   const targetCount = parseInt(targetCountText, 10);
+
+  function selectPeriod(p: RoutinePeriod) {
+    setPeriod(p);
+    // timeOfDay only means anything for a daily routine — see
+    // shared/routine-schema.ts's doc comment — so switching away from
+    // 'day' clears it rather than leaving a stale, now-invisible value
+    // that would silently come back if the user switches back to 'day'.
+    if (p !== 'day') setTimeOfDay('');
+  }
 
   return (
     <Modal onDismiss={onDismiss}>
@@ -145,7 +160,7 @@ export function RoutineEditDialog({
                 key={p}
                 type="button"
                 className={`chip ${period === p ? 'selected' : ''}`}
-                onClick={() => setPeriod(p)}
+                onClick={() => selectPeriod(p)}
               >
                 {p}
               </button>
@@ -153,6 +168,12 @@ export function RoutineEditDialog({
           </div>
         </div>
       </div>
+      {period === 'day' && (
+        <div className="field">
+          <label htmlFor="routine-time">Time of day (optional)</label>
+          <input id="routine-time" type="time" value={timeOfDay} onChange={(e) => setTimeOfDay(e.target.value)} />
+        </div>
+      )}
       <div className="modal-actions">
         <button className="btn secondary" onClick={onDismiss}>
           Cancel
@@ -160,7 +181,7 @@ export function RoutineEditDialog({
         <button
           className="btn"
           disabled={!title.trim() || !(targetCount > 0)}
-          onClick={() => onSave(title.trim(), notes.trim() || null, targetCount, period)}
+          onClick={() => onSave(title.trim(), notes.trim() || null, targetCount, period, period === 'day' ? timeOfDay || null : null)}
         >
           Save
         </button>

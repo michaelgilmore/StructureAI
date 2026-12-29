@@ -108,6 +108,23 @@ export class ApiStack extends cdk.Stack {
     });
     props.table.grantReadData(statsFn);
 
+    // MCP connector for Claude (or any other MCP-aware chat app) — see
+    // ../../lambdas/mcp-server/index.ts's doc comment. No Cognito
+    // authorizer on its routes below (same exception as
+    // telegramWebhookFn's route further down, for the same reason: the
+    // caller isn't a signed-in app session) — the Lambda checks its own
+    // bearer token against ../../shared/mcp-credential.ts instead.
+    const mcpServerFn = new NodejsFunction(this, 'McpServerFn', {
+      functionName: 'todo-ai-mcp-server',
+      entry: path.join(__dirname, '../../lambdas/mcp-server/index.ts'),
+      runtime: lambda.Runtime.NODEJS_20_X,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(10),
+      environment: { TABLE_NAME: props.table.tableName },
+      bundling: { minify: true, sourceMap: true },
+    });
+    props.table.grantReadWriteData(mcpServerFn);
+
     const authorizer = new HttpUserPoolAuthorizer('Authorizer', props.userPool, {
       userPoolClients: [props.userPoolClient, props.webUserPoolClient],
       identitySource: ['$request.header.Authorization'],
@@ -247,6 +264,19 @@ export class ApiStack extends cdk.Stack {
       path: '/telegram/webhook',
       methods: [HttpMethod.POST],
       integration: new HttpLambdaIntegration('TelegramWebhookIntegration', props.telegramWebhookFn),
+    });
+
+    // MCP connector — see mcpServerFn above. GET/DELETE are routed to the
+    // same Lambda (rather than left unmapped) purely so a client probing
+    // for an SSE stream or trying to end a session gets a deliberate 405
+    // from the Lambda instead of API Gateway's generic 404; this server
+    // never opens a stream or hands out a session ID (see its doc
+    // comment), so there is nothing for either verb to actually do.
+    const mcpIntegration = new HttpLambdaIntegration('McpServerIntegration', mcpServerFn);
+    this.httpApi.addRoutes({
+      path: '/mcp',
+      methods: [HttpMethod.POST, HttpMethod.GET, HttpMethod.DELETE],
+      integration: mcpIntegration,
     });
 
     new cdk.CfnOutput(this, 'ApiUrl', { value: this.httpApi.apiEndpoint });

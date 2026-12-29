@@ -110,6 +110,8 @@ export interface Routine {
   notes?: string | null;
   targetCount: number;
   period: RoutinePeriod;
+  /** 24-hour "HH:MM" — only meaningful (and only settable, via RoutineEditDialog) when period='day'. Null/absent means no time set. */
+  timeOfDay?: string | null;
   status: RoutineStatus;
   createdAt: string;
   updatedAt: string;
@@ -124,6 +126,7 @@ export interface CreateRoutineRequest {
   notes?: string | null;
   targetCount: number;
   period: RoutinePeriod;
+  timeOfDay?: string | null;
 }
 
 export interface UpdateRoutineRequest {
@@ -131,6 +134,7 @@ export interface UpdateRoutineRequest {
   notes?: string | null;
   targetCount?: number;
   period?: RoutinePeriod;
+  timeOfDay?: string | null;
   status?: RoutineStatus;
 }
 

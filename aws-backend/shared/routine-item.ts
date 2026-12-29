@@ -20,6 +20,7 @@ export function buildRoutineItem(
     notes: input.notes ?? null,
     targetCount: input.targetCount,
     period: input.period,
+    timeOfDay: input.timeOfDay ?? null,
     status: input.status ?? 'active',
     createdAt: createdAt ?? now,
     updatedAt: now,

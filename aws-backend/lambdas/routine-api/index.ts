@@ -105,6 +105,7 @@ function toInput(item: RoutineItem): CreateRoutineInput {
     notes: item.notes,
     targetCount: item.targetCount,
     period: item.period,
+    timeOfDay: item.timeOfDay,
   };
 }
 

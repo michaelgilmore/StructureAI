@@ -113,6 +113,7 @@ export default function TodayPage() {
             onToggleComplete={() => completeTodo(todo.id)}
             onDelete={() => deleteTodo(todo.id)}
             onClick={() => navigate(`/todos/${todo.id}`)}
+            onPatch={(patch) => patchTodo(todo.id, patch)}
             showPriority
           />
         </div>

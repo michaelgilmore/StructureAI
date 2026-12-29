@@ -97,7 +97,7 @@ function dayLabel(date: Date, offsetFromToday: number): string {
 export default function TodosPage() {
   const navigate = useNavigate();
   const { signOut } = useAuth();
-  const { todos, isRefreshing, error, refresh, completeTodo, deleteTodo } = useTodos();
+  const { todos, isRefreshing, error, refresh, completeTodo, deleteTodo, patchTodo } = useTodos();
   const [showCompleted, setShowCompleted] = useState(false);
 
   const visible = useMemo(
@@ -154,6 +154,7 @@ export default function TodosPage() {
                   onToggleComplete={() => completeTodo(todo.id)}
                   onDelete={() => deleteTodo(todo.id)}
                   onClick={() => navigate(`/todos/${todo.id}`)}
+                  onPatch={(patch) => patchTodo(todo.id, patch)}
                 />
               ))}
             </div>

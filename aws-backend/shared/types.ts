@@ -133,6 +133,8 @@ export interface Routine {
   /** How many times per [period] this routine is meant to happen, e.g. targetCount=3, period='week' for "3x a week". */
   targetCount: number;
   period: RoutinePeriod;
+  /** 24-hour "HH:MM", no time zone — only meaningful (and only settable) when period='day'. See shared/routine-schema.ts's doc comment. Null/absent means no time set. */
+  timeOfDay?: string | null;
   status: RoutineStatus;
   createdAt: string;
   updatedAt: string;

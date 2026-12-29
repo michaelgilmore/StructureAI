@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Header from '../components/Header';
 import GoalRow, { GoalEditDialog } from '../components/GoalRow';
 import RoutineRow, { RoutineEditDialog } from '../components/RoutineRow';
+import Toast from '../components/Toast';
 import { useGoals } from '../data/GoalsContext';
 import { useRoutines } from '../data/RoutinesContext';
 import { useTodos } from '../data/TodosContext';
@@ -11,6 +12,9 @@ import { todayIso } from '../util/dateUtils';
 import type { RoutinePeriod } from '../model/types';
 
 type Tab = 'goals' | 'routines';
+
+const PERIODS: RoutinePeriod[] = ['day', 'week', 'month'];
+const PERIOD_FILTER_LABELS: Record<RoutinePeriod, string> = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
 
 /** Mirrors android-app's ui/goals/GoalsAndRoutinesScreen.kt — segmented Goals/Routines tabs in one screen. */
 export default function GoalsRoutinesPage() {
@@ -30,11 +34,17 @@ export default function GoalsRoutinesPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [selectedPeriod, setSelectedPeriod] = useState<RoutinePeriod | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const visibleGoals = useMemo(() => (showArchived ? goals : goals.filter((g) => g.status !== 'archived')), [goals, showArchived]);
   const visibleRoutines = useMemo(
     () => (showArchived ? routines : routines.filter((r) => r.status !== 'archived')),
     [routines, showArchived],
+  );
+  const routinesToShow = useMemo(
+    () => (selectedPeriod ? visibleRoutines.filter((r) => r.period === selectedPeriod) : visibleRoutines),
+    [visibleRoutines, selectedPeriod],
   );
 
   // Distinct tags among what's already visible (respects the archived
@@ -49,8 +59,13 @@ export default function GoalsRoutinesPage() {
     [visibleGoals, selectedTag],
   );
 
-  function handleCreateTaskForRoutine(routineId: string, title: string) {
-    createTodo({ title, dueDate: todayIso(), routineId });
+  async function handleCreateTaskForRoutine(routineId: string, title: string) {
+    try {
+      await createTodo({ title, dueDate: todayIso(), routineId });
+      setToast('Task created');
+    } catch {
+      setToast("Couldn't create task");
+    }
   }
 
   return (
@@ -121,20 +136,43 @@ export default function GoalsRoutinesPage() {
               ))
             )}
           </>
-        ) : visibleRoutines.length === 0 ? (
-          <div className="empty-state">No routines yet — tap + to add one</div>
         ) : (
-          visibleRoutines.map((routine) => (
-            <RoutineRow
-              key={routine.id}
-              routine={routine}
-              doneCount={routineDoneCount(routine, todos)}
-              onToggleArchived={() => setRoutineArchived(routine.id, routine.status !== 'archived')}
-              onDelete={() => deleteRoutine(routine.id)}
-              onCreateTask={() => handleCreateTaskForRoutine(routine.id, routine.title)}
-              onSave={(title, notes, targetCount, period) => updateRoutine(routine.id, { title, notes, targetCount, period })}
-            />
-          ))
+          <>
+            <div className="chip-row" style={{ marginBottom: 12 }}>
+              <button type="button" className={`chip ${selectedPeriod === null ? 'selected' : ''}`} onClick={() => setSelectedPeriod(null)}>
+                All
+              </button>
+              {PERIODS.map((period) => (
+                <button
+                  key={period}
+                  type="button"
+                  className={`chip ${selectedPeriod === period ? 'selected' : ''}`}
+                  onClick={() => setSelectedPeriod(period)}
+                >
+                  {PERIOD_FILTER_LABELS[period]}
+                </button>
+              ))}
+            </div>
+            {routinesToShow.length === 0 ? (
+              <div className="empty-state">
+                {visibleRoutines.length === 0 ? 'No routines yet — tap + to add one' : 'No routines in this period'}
+              </div>
+            ) : (
+              routinesToShow.map((routine) => (
+                <RoutineRow
+                  key={routine.id}
+                  routine={routine}
+                  doneCount={routineDoneCount(routine, todos)}
+                  onToggleArchived={() => setRoutineArchived(routine.id, routine.status !== 'archived')}
+                  onDelete={() => deleteRoutine(routine.id)}
+                  onCreateTask={() => handleCreateTaskForRoutine(routine.id, routine.title)}
+                  onSave={(title, notes, targetCount, period, timeOfDay) =>
+                    updateRoutine(routine.id, { title, notes, targetCount, period, timeOfDay })
+                  }
+                />
+              ))
+            )}
+          </>
         )}
       </div>
 
@@ -161,12 +199,13 @@ export default function GoalsRoutinesPage() {
           initialTargetCount={1}
           initialPeriod={'week' as RoutinePeriod}
           onDismiss={() => setShowAddDialog(false)}
-          onSave={(title, notes, targetCount, period) => {
-            createRoutine({ title, notes, targetCount, period });
+          onSave={(title, notes, targetCount, period, timeOfDay) => {
+            createRoutine({ title, notes, targetCount, period, timeOfDay });
             setShowAddDialog(false);
           }}
         />
       )}
+      {toast && <Toast message={toast} onDismiss={() => setToast(null)} />}
     </>
   );
 }

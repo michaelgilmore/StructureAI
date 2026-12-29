@@ -63,6 +63,17 @@ export function displayReminderAt(value?: string | null): string {
   return d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+/** Routine.timeOfDay is a bare 24-hour "HH:MM" wall-clock time, not an instant — no Date/timezone math, just reformat to e.g. "7:00 AM" for display. */
+export function displayTimeOfDay(value?: string | null): string {
+  const match = value ? /^(\d{2}):(\d{2})$/.exec(value) : null;
+  if (!match) return '';
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  const period = hour24 < 12 ? 'AM' : 'PM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
 /** completedAt is a UTC instant — converted to a local calendar date for display and the report's date-range filter. */
 export function parseCompletedAtToLocalDate(value?: string | null): Date | null {
   if (!value) return null;
