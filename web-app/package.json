@@ -1,6 +1,6 @@
 {
   "name": "todo-ai-web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Structure (Todo AI) — React/TypeScript web app, same backend/account as android-app. See README.md.",
   "type": "module",

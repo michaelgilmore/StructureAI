@@ -78,3 +78,62 @@ todo-ai/
 4. **Polish** — widgets, offline conflict resolution, bigger home model.
 
 Full detail, diagrams, and the open question on this round: [`docs/architecture.md`](docs/architecture.md).
+
+## Release notes
+
+The current version number is shown in-app: Android's Settings screen
+("About" section, sourced from `BuildConfig.VERSION_NAME`) and the web
+app's Settings page (same section, sourced from `package.json`'s
+`version` at build time — see `web-app/vite.config.ts`).
+
+### 1.0 — 2026-12-29
+
+First tagged release. Everything below works today, across the backend
+and both clients unless noted otherwise.
+
+**Todos** — create, edit, complete, and delete, with priority, due date,
+notes, project, and tags. Recurring todos (daily/weekly/monthly/yearly)
+automatically create their next occurrence on completion. Due-date
+reminders arrive as push notifications (Android). The Today screen shows
+overdue and due-today todos with drag-to-reorder and priority shown
+inline; the Todos screen groups everything by day for the coming week,
+then by month, with a separate section for anything with no due date.
+Priority and due date can both be edited inline from either list.
+
+**Goals** — longer-running intentions with notes and an optional target
+date, a manual progress bar, and a free-text tag (e.g. "2027 Resolution")
+with tag-based filtering.
+
+**Routines** — recurring commitments tracked by a count per day/week/month
+rather than a single due date, with a progress bar, a one-tap "create
+today's task" action (with toast confirmation), filtering by cadence, and
+a settable time of day for daily routines.
+
+**AI planning** — Bedrock-backed (Claude on Amazon Bedrock) plan
+generation for a day, week, month, or year, with an optional focus, plus a
+grounded chat against a specific todo, a generated plan, or your todos in
+general, with conversation history. Cloud mode only for now — Home mode
+(your own Ollama, reachable over Telegram) has its AWS backend half built
+but isn't wired up end to end yet (see the Roadmap above).
+
+**Daily Review, Journal & Insights** (Android) — an evening chat that
+reviews what got done against the day's plan, plus trend views for
+routine adherence, goal timelines, and review consistency.
+
+**Accounts** — Cognito-backed sign-in, shared between both apps, with
+self-service password reset.
+
+**Android app** — voice-first entry (say what you want to do when you
+open the app), an offline-first local cache with a sync outbox so it
+keeps working without a connection, push notifications, and a
+completed-todos PDF report.
+
+**Web app** — the same backend, same account, from any browser —
+everything above except voice input, the offline cache, and Daily
+Review/Insights; the completed-todos report is a live filterable list
+with browser print-to-PDF instead of a generated file.
+
+**Claude connector (MCP)** — a remote MCP server so Claude, or any other
+MCP-compatible chat app, can list, add, update, and complete todos
+directly, authenticated by a personal access token rather than signing in
+through either app.

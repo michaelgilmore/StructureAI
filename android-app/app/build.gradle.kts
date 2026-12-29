@@ -43,8 +43,12 @@ android {
         applicationId = "cc.gilmore.todoai"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-phase1"
+        // 1.0 — first tagged release (see the root README.md's "Release
+        // notes" section for what's in it). versionCode bumped alongside
+        // it so a device with the old 0.1.0-phase1 build installed
+        // recognizes this as an upgrade rather than a same-version reinstall.
+        versionCode = 2
+        versionName = "1.0.0"
     }
 
     buildTypes {

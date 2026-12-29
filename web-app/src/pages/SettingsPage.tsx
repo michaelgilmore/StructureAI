@@ -39,6 +39,7 @@ export default function SettingsPage() {
         <div className="card">
           <div className="row-title">Structure</div>
           <div className="row-sub">Web app</div>
+          <div className="row-sub">Version {__APP_VERSION__}</div>
         </div>
       </div>
     </>
